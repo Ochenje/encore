@@ -8,7 +8,7 @@ were recorded after Marquee. It was written before any Final Cut code.
 
 Effie's notes were committed first. Raphael's and Tabitha's input was
 
-added in follow-up commits, also before any Final Cut code.
+added in a follow-up commit, also before any Final Cut code.
 
 
 

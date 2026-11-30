@@ -31,6 +31,28 @@ public final class Database {
         }
         return conn;
     }
+    // A job that needs one shared connection. The helper below hands it in.
+    @FunctionalInterface
+    public interface TransactionWork<T> {
+        T run(Connection conn) throws SQLException;
+    }
+
+    // Runs all the steps in "work" on ONE connection as ONE transaction.
+    // Everything succeeds together (commit) or nothing does (rollback).
+    public <T> T inTransaction(TransactionWork<T> work) throws SQLException {
+        try (Connection conn = getConnection()) {
+            // Turn off auto-save, so nothing is permanent until we say commit
+            conn.setAutoCommit(false);
+            try {
+                T result = work.run(conn); // run the steps
+                conn.commit();             // all steps worked: make them permanent
+                return result;
+            } catch (SQLException | RuntimeException e) {
+                conn.rollback();           // something failed: undo everything
+                throw e;                   // pass the error on, so the caller still sees it
+            }
+        }
+    }
 
     public void initialize(Path schemaFile) throws SQLException, IOException {
         String sql = Files.readString(schemaFile, StandardCharsets.UTF_8);

@@ -23,13 +23,50 @@ public final class FilmService {
         this.repo = repo;
     }
 
-    // Create a film: check the order, stamp the time, pass it to the pantry
+    // The old way still works: a film with no genres
     public Film create(String title, Integer year, String description) throws SQLException {
+        return create(title, year, description, null);
+    }
+
+    // Create a film, optionally with genres. Check the order, stamp the time,
+    // then pass it to the pantry. With genres, the film and its links are saved
+    // as ONE transaction: all of it works, or none of it does.
+    public Film create(String title, Integer year, String description,
+                       List<Long> genreIds) throws SQLException {
         validateFields(title, year);
+        List<Long> cleanGenreIds = validateGenreIds(genreIds);
         // created_at is made here by the server. The client can never set it.
         String createdAt = Instant.now().truncatedTo(ChronoUnit.SECONDS).toString();
         String cleanDescription = (description == null) ? null : description.trim();
-        return repo.create(title.trim(), year, cleanDescription, createdAt);
+        if (cleanGenreIds.isEmpty()) {
+            return repo.create(title.trim(), year, cleanDescription, createdAt);
+        }
+        return repo.createWithGenres(title.trim(), year, cleanDescription, createdAt, cleanGenreIds);
+    }
+
+    // Checks the genre list. No list means no genres.
+    // 400 for a bad id, 404 for a genre that does not exist.
+    // The same genre listed twice is counted once.
+    private List<Long> validateGenreIds(List<Long> genreIds) throws SQLException {
+        if (genreIds == null) {
+            return List.of();
+        }
+        List<Long> unique = new ArrayList<>();
+        for (Long id : genreIds) {
+            if (id == null || id <= 0) {
+                throw ApiException.badRequest("Validation failed",
+                        List.of("genre_ids must contain only positive integers"));
+            }
+            if (!unique.contains(id)) {
+                unique.add(id);
+            }
+        }
+        for (Long id : unique) {
+            if (!repo.genreExists(id)) {
+                throw ApiException.notFound("Genre not found");
+            }
+        }
+        return unique;
     }
 
     // Get one film, or throw a 404 if there is none with this id

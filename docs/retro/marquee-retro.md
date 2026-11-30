@@ -6,9 +6,23 @@ This retro was held at the start of Final Cut, because no action items
 
 were recorded after Marquee. It was written before any Final Cut code.
 
+Effie's notes were committed first. Raphael's and Tabitha's input was
+
+added in follow-up commits, also before any Final Cut code.
 
 
-\## What went badly in Marquee
+
+\---
+
+
+
+\## 1. Retro input
+
+
+
+\### Effie
+
+\*\*What went badly\*\*
 
 \- We used file copies as backups (before-merge, README.local-backup)
 
@@ -20,7 +34,7 @@ were recorded after Marquee. It was written before any Final Cut code.
 
 
 
-\## What went well
+\*\*What went well\*\*
 
 \- Marquee met the project requirements.
 
@@ -28,9 +42,63 @@ were recorded after Marquee. It was written before any Final Cut code.
 
 
 
-\## Action items for Final Cut
+\### Raphael
 
-1\. Commit small and often. No "before-..." backup files. Git is the backup.
+\*\*What went badly\*\*
+
+\- Team members didn't fully understand the project and what the
+
+&#x20; reviewers were looking for.
+
+
+
+\*\*What went well\*\*
+
+\- Communication and kujituma (self-drive, putting in the effort).
+
+
+
+\*\*What to do differently in Final Cut\*\*
+
+\- Understand the project first, before we start building.
+
+
+
+\### Tabitha
+
+\*\*What went badly\*\*
+
+\- Nothing went wrong from her side. The team was coordinated and
+
+&#x20; everyone did their part.
+
+
+
+\*\*What went well\*\*
+
+\- Communication and commitment helped the team move smoothly.
+
+
+
+\*\*What to do differently in Final Cut\*\*
+
+\- Before starting an assignment, hold a 30-minute meeting to discuss
+
+&#x20; what the project is about, then divide the work among ourselves.
+
+
+
+\---
+
+
+
+\## 2. Action items for Final Cut
+
+
+
+1\. Commit small and often. No "before-..." backup files. Git is the
+
+&#x20;  backup.
 
 2\. One branch per piece of work, merged through a pull request.
 
@@ -40,9 +108,23 @@ were recorded after Marquee. It was written before any Final Cut code.
 
 &#x20;  pull request as the code they describe.
 
+5\. Read the project brief together and make sure everyone understands
+
+&#x20;  it and the review expectations before any code is written.
+
+6\. Before each assignment, hold a 30-minute kickoff meeting to go over
+
+&#x20;  what the project is about, then divide the work.
 
 
-\## What we found when we revisited these
+
+\---
+
+
+
+\## 3. What we found when we revisited these
+
+
 
 To be completed at the end of Final Cut.
 

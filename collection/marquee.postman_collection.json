@@ -1,0 +1,539 @@
+{
+  "info": {
+    "_postman_id": "8f9a7b6c-5d4e-4f3a-9b2c-1a0d8e7f6c5b",
+    "name": "Marquee API",
+    "description": "Complete API collection for testing Films, Genres and Screenings.",
+    "schema": "https://getpostman.com"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8080"
+    },
+    {
+      "key": "filmId",
+      "value": "1"
+    },
+    {
+      "key": "genreId",
+      "value": "1"
+    },
+    {
+      "key": "screeningId",
+      "value": "1"
+    }
+  ],
+  "item": [
+    {
+      "name": "Films",
+      "item": [
+        {
+          "name": "List films (default page size)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/films"
+          }
+        },
+        {
+          "name": "List films with pagination (page 1)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/films?page=1&per_page=10"
+          }
+        },
+        {
+          "name": "List films page 2",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/films?page=2&per_page=10"
+          }
+        },
+        {
+          "name": "List films beyond last page (expect empty array)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/films?page=999"
+          }
+        },
+        {
+          "name": "Filter films by year",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/films?year=1999"
+          }
+        },
+        {
+          "name": "Filter films by title",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/films?title=Matrix"
+          }
+        },
+        {
+          "name": "Filter films by genre",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/films?genre=Action"
+          }
+        },
+        {
+          "name": "Create film",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 201) {",
+                  "    const film = pm.response.json();",
+                  "    pm.collectionVariables.set('filmId', film.film_id);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Postman Test Film\",\n  \"year\": 2026,\n  \"description\": \"A film created using the Postman collection\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/films"
+          }
+        },
+        {
+          "name": "Get film by ID",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/films/{{filmId}}"
+          }
+        },
+        {
+          "name": "Get nonexistent film (expect 404)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/films/99999"
+          }
+        },
+        {
+          "name": "Update film",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Updated Postman Test Film\",\n  \"year\": 2027,\n  \"description\": \"Updated film description\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/films/{{filmId}}"
+          }
+        },
+        {
+          "name": "Assign genre to film",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"genre_id\": {{genreId}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/films/{{filmId}}/genres"
+          }
+        },
+        {
+          "name": "Assign duplicate genre to film (expect 409)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"genre_id\": {{genreId}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/films/{{filmId}}/genres"
+          }
+        },
+        {
+          "name": "Remove genre from film",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": "{{baseUrl}}/films/{{filmId}}/genres/{{genreId}}"
+          }
+        },
+        {
+          "name": "Create film with invalid data (expect 400)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"\",\n  \"year\": \"not-a-number\",\n  \"description\": \"Invalid film\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/films"
+          }
+        },
+        {
+          "name": "Create film with malformed JSON (expect 400)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"title\": ",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/films"
+          }
+        },
+        {
+          "name": "Unsupported method on films collection (expect 405)",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": "{{baseUrl}}/films"
+          }
+        },
+        {
+          "name": "Delete film",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": "{{baseUrl}}/films/{{filmId}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Genres",
+      "item": [
+        {
+          "name": "List genres",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/genres"
+          }
+        },
+        {
+          "name": "Create genre",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 201) {",
+                  "    const genre = pm.response.json();",
+                  "    pm.collectionVariables.set('genreId', genre.genre_id);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Thriller\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/genres"
+          }
+        },
+        {
+          "name": "Create duplicate genre (expect 409)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"thriller\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/genres"
+          }
+        },
+        {
+          "name": "Create invalid genre (expect 400)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/genres"
+          }
+        },
+        {
+          "name": "Delete genre",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": "{{baseUrl}}/genres/{{genreId}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Screenings",
+      "item": [
+        {
+          "name": "List screenings",
+          "request": {
+"method": "GET",
+"header": [],
+"url": "{{baseUrl}}/screenings"
+}
+},
+{
+"name": "List screenings with pagination",
+"request": {
+"method": "GET",
+"header": [],
+"url": "{{baseUrl}}/screenings?page=1&per_page=10"
+}
+},
+{
+"name": "Filter screenings by venue",
+"request": {
+"method": "GET",
+"header": [],
+"url": "{{baseUrl}}/screenings?venue=Main%20Hall"
+}
+},
+{
+"name": "Filter screenings by film",
+"request": {
+"method": "GET",
+"header": [],
+"url": "{{baseUrl}}/screenings?film={{filmId}}"
+}
+},
+{
+"name": "Filter screenings by date",
+"request": {
+"method": "GET",
+"header": [],
+"url": "{{baseUrl}}/screenings?date=2025-10-03"
+}
+},
+{
+"name": "Create screening",
+"event": [
+{
+"listen": "test",
+"script": {
+"type": "text/javascript",
+"exec": [
+"if (pm.response.code === 201) {",
+"    const screening = pm.response.json();",
+"    pm.collectionVariables.set('screeningId', screening.screening_id);",
+"}"
+]
+}
+}
+],
+"request": {
+"method": "POST",
+"header": [
+{
+"key": "Content-Type",
+"value": "application/json"
+}
+],
+"body": {
+"mode": "raw",
+"raw": "{\n  \"film_id\": {{filmId}},\n  \"venue\": \"Main Hall\",\n  \"screening_time\": \"2026-12-01T19:30:00Z\"\n}",
+"options": {
+"raw": {
+"language": "json"
+}
+}
+},
+"url": "{{baseUrl}}/screenings"
+}
+},
+{
+"name": "Create screening for nonexistent film (expect 404)",
+"request": {
+"method": "POST",
+"header": [
+{
+"key": "Content-Type",
+"value": "application/json"
+}
+],
+"body": {
+"mode": "raw",
+"raw": "{\n  \"film_id\": 99999,\n  \"venue\": \"Main Hall\",\n  \"screening_time\": \"2026-12-01T19:30:00Z\"\n}",
+"options": {
+"raw": {
+"language": "json"
+}
+}
+},
+"url": "{{baseUrl}}/screenings"
+}
+},
+{
+"name": "Get screening by ID",
+"request": {
+"method": "GET",
+"header": [],
+"url": "{{baseUrl}}/screenings/{{screeningId}}"
+}
+},
+{
+"name": "Update screening",
+"request": {
+"method": "PUT",
+"header": [
+{
+"key": "Content-Type",
+"value": "application/json"
+}
+],
+"body": {
+"mode": "raw",
+"raw": "{\n  \"film_id\": {{filmId}},\n  \"venue\": \"Studio B\",\n  \"screening_time\": \"2026-12-02T20:00:00Z\"\n}",
+"options": {
+"raw": {
+"language": "json"
+}
+}
+},
+"url": "{{baseUrl}}/screenings/{{screeningId}}"
+}
+},
+{
+"name": "Delete screening",
+"request": {
+"method": "DELETE",
+"header": [],
+"url": "{{baseUrl}}/screenings/{{screeningId}}"
+}
+},
+{
+"name": "Create screening with invalid data (expect 400)",
+"request": {
+"method": "POST",
+"header": [
+{
+"key": "Content-Type",
+"value": "application/json"
+}
+],
+"body": {
+"mode": "raw",
+"raw": "{\n  \"film_id\": {{filmId}},\n  \"venue\": \"Main Hall\",\n  \"screening_time\": \"not-a-date\"\n}",
+"options": {
+"raw": {
+"language": "json"
+}
+}
+},
+"url": "{{baseUrl}}/screenings"
+}
+}
+]
+}
+]
+}

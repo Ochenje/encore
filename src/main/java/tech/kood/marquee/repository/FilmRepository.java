@@ -86,15 +86,30 @@ public final class FilmRepository {
         return findById(newId).orElseThrow();
     }
 
-    // Deletes one film. Its screenings and genre links go with it,
-    // because the tables use ON DELETE CASCADE.
+    // Deletes one film and everything that belongs to it, as ONE transaction.
+    // If any step fails, all steps are undone and the film stays exactly as it was.
     // Returns true if a film was deleted, false if the id did not exist.
     public boolean deleteById(long id) throws SQLException {
-        try (Connection conn = db.getConnection();
-             PreparedStatement ps = conn.prepareStatement("DELETE FROM films WHERE film_id = ?")) {
-            ps.setLong(1, id);
-            return ps.executeUpdate() > 0; // number of rows deleted: 0 means nothing was found
-        }
+        return db.inTransaction(conn -> {
+            // Step 1: remove the film's genre links
+            try (PreparedStatement ps = conn.prepareStatement(
+                    "DELETE FROM film_genres WHERE film_id = ?")) {
+                ps.setLong(1, id);
+                ps.executeUpdate();
+            }
+            // Step 2: remove the film's screenings
+            try (PreparedStatement ps = conn.prepareStatement(
+                    "DELETE FROM screenings WHERE film_id = ?")) {
+                ps.setLong(1, id);
+                ps.executeUpdate();
+            }
+            // Step 3: remove the film itself
+            try (PreparedStatement ps = conn.prepareStatement(
+                    "DELETE FROM films WHERE film_id = ?")) {
+                ps.setLong(1, id);
+                return ps.executeUpdate() > 0; // 0 rows means no such film
+            }
+        });
     }
 
     // Changes the title, year and description of an existing film.

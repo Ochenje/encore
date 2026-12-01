@@ -6,7 +6,7 @@ import org.junit.jupiter.api.io.TempDir;
 import tech.kood.marquee.infrastructure.Database;
 import tech.kood.marquee.repository.FilmRepository;
 import tech.kood.marquee.repository.GenreRepository;
-
+import java.util.List;
 import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.ResultSet;
@@ -80,6 +80,31 @@ class TransactionRollbackTest {
         assertEquals(1, countRows("film_genres"));
     }
 
+    @Test
+    void failedCreateWithGenresLeavesNoFilmBehind() throws Exception {
+        FilmRepository films = new FilmRepository(database);
+
+        // Genre 1 exists, but genre 999 does not, so the second link fails
+        assertThrows(SQLException.class, () ->
+                films.createWithGenres("Doomed Film", 2026, null,
+                        "2026-01-01T10:00:00Z", List.of(1L, 999L)));
+
+        // Only the film from setUp may exist. The doomed film was rolled back.
+        assertEquals(1, countRows("films"));
+        // And the one link from setUp is the only one, so the first new link was undone too
+        assertEquals(1, countRows("film_genres"));
+    }
+
+    @Test
+    void createWithGenresSavesFilmAndLinks() throws Exception {
+        FilmRepository films = new FilmRepository(database);
+
+        films.createWithGenres("Good Film", 2026, null,
+                "2026-01-01T10:00:00Z", List.of(1L));
+
+        assertEquals(2, countRows("films"));
+        assertEquals(2, countRows("film_genres"));
+    }
     private void runSql(String sql) throws Exception {
         try (Connection connection = database.getConnection();
              Statement statement = connection.createStatement()) {

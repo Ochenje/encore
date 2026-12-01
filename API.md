@@ -131,7 +131,20 @@ Content-Type: application/json
   "description": "A computer hacker discovers the nature of reality."
 }
 ```
+**Optional field: `genre_ids`**
 
+A list of genre IDs to attach to the new film. If it is left out, the film is created with no genres, exactly as before.
+
+```json
+{
+  "title": "The Matrix",
+  "year": 1999,
+  "description": "A computer hacker discovers the nature of reality.",
+  "genre_ids": [1, 2]
+}
+```
+
+The film and its genre links are saved together as one transaction. If any genre does not exist, nothing is saved: no film is created and the API returns `404`. A genre listed more than once is counted once. The `201` response includes the film's genres.
 **Success response: `201 Created`**
 
 Returns the created film, including its generated ID and film information.
@@ -140,7 +153,8 @@ Returns the created film, including its generated ID and film information.
 
 | Status | Reason |
 |---|---|
-| 400 | Missing or invalid film data |
+| 400 | Missing or invalid film data, or invalid `genre_ids` |
+| 404 | A genre in `genre_ids` does not exist (no film is created) |
 | 409 | Conflict with existing data, where applicable |
 
 ### 4.3 Retrieve a film

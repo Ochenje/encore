@@ -54,8 +54,12 @@ public final class Database {
         }
     }
 
-    public void initialize(Path schemaFile) throws SQLException, IOException {
-        String sql = Files.readString(schemaFile, StandardCharsets.UTF_8);
+    public void initialize(Path schemaOrMigrationsPath) throws SQLException, IOException {
+        if (Files.isDirectory(schemaOrMigrationsPath)) {
+            new MigrationRunner(this).migrate(schemaOrMigrationsPath);
+            return;
+        }
+        String sql = Files.readString(schemaOrMigrationsPath, StandardCharsets.UTF_8);
         try (Connection conn = getConnection(); Statement stmt = conn.createStatement()) {
             for (String statement : sql.split(";")) {
                 String trimmed = statement.trim();

@@ -40,7 +40,7 @@ public final class Main {
 
         Database database = new Database(databasePath);
 
-        database.initialize(Path.of("sql/schema.sql"));
+        database.initialize(Path.of("migrations"));
         initializeSeedData(database);
 
         FilmRepository filmRepository = new FilmRepository(database);

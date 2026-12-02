@@ -3,7 +3,7 @@
 
 - Status: Accepted
 - Date: 2026-12-02
-- Author: Person C
+- Author: Tabitha Okumu
 
 ## Context
 

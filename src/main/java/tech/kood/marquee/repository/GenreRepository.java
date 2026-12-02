@@ -66,11 +66,23 @@ public final class GenreRepository {
         }
     }
 
+    // Deletes one genre and its links to films, as ONE transaction.
+    // If any step fails, both steps are undone.
+    // Returns true if a genre was deleted, false if the id did not exist.
     public boolean deleteById(long id) throws SQLException {
-        try (Connection conn = db.getConnection();
-             PreparedStatement ps = conn.prepareStatement("DELETE FROM genres WHERE genre_id = ?")) {
-            ps.setLong(1, id);
-            return ps.executeUpdate() > 0;
-        }
+        return db.inTransaction(conn -> {
+            // Step 1: remove the links between this genre and its films
+            try (PreparedStatement ps = conn.prepareStatement(
+                    "DELETE FROM film_genres WHERE genre_id = ?")) {
+                ps.setLong(1, id);
+                ps.executeUpdate();
+            }
+            // Step 2: remove the genre itself
+            try (PreparedStatement ps = conn.prepareStatement(
+                    "DELETE FROM genres WHERE genre_id = ?")) {
+                ps.setLong(1, id);
+                return ps.executeUpdate() > 0; // 0 rows means no such genre
+            }
+        });
     }
 }

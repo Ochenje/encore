@@ -9,6 +9,7 @@ import tech.kood.marquee.service.FilmService;
 
 import java.io.IOException;
 import java.sql.SQLException;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
@@ -34,12 +35,13 @@ public final class FilmHandler {
                     : HttpUtil.parsePositiveInt(yearRaw, 0, "year");
             HttpUtil.sendJson(ex, 200, service.list(q.get("genre"), year, q.get("title"), page, perPage));
         } else if ("POST".equals(method)) {
-            // Read the JSON body, pass the three fields to the chef, answer 201 Created
+            // Read the JSON body, pass the fields to the chef, answer 201 Created
             JsonObject body = HttpUtil.parseJsonObject(ex);
             String title = getString(body, "title");
             Integer year = getInteger(body, "year");
             String description = getString(body, "description");
-            Film created = service.create(title, year, description);
+            List<Long> genreIds = getLongList(body, "genre_ids"); // optional
+            Film created = service.create(title, year, description, genreIds);
             HttpUtil.sendJson(ex, 201, created);
         } else {
             HttpUtil.sendError(ex, 405, "Method not allowed", List.of());
@@ -112,6 +114,31 @@ public final class FilmHandler {
         } else {
             HttpUtil.sendError(ex, 405, "Method not allowed", List.of());
         }
+    }
+
+    // Reads an optional list of whole numbers, like "genre_ids": [1, 2].
+    // Missing or null gives null. Anything that is not a list of whole numbers gives a 400.
+    private static List<Long> getLongList(JsonObject obj, String key) {
+        JsonElement el = obj.get(key);
+        if (el == null || el.isJsonNull()) return null;
+        if (!el.isJsonArray()) {
+            throw ApiException.badRequest("Validation failed",
+                    List.of(key + " must be an array of positive integers"));
+        }
+        List<Long> result = new ArrayList<>();
+        for (JsonElement item : el.getAsJsonArray()) {
+            if (!item.isJsonPrimitive() || !item.getAsJsonPrimitive().isNumber()) {
+                throw ApiException.badRequest("Validation failed",
+                        List.of(key + " must be an array of positive integers"));
+            }
+            try {
+                result.add(item.getAsBigDecimal().longValueExact());
+            } catch (ArithmeticException e) {
+                throw ApiException.badRequest("Validation failed",
+                        List.of(key + " must be an array of positive integers"));
+            }
+        }
+        return result;
     }
 
     // Reads a whole-number field as a Long. Text or decimals like 1.5 give a 400.

@@ -1,5 +1,4 @@
-﻿@'
-# ADR: CI platform
+﻿# ADR: CI platform
 
 - Status: Accepted
 - Date: 2026-12-02
@@ -53,4 +52,3 @@ Trade-offs:
 - GitHub Actions does not automatically protect merges in Gitea.
 - The workflow must be maintained alongside the Gitea repository.
 - A GitHub repository or mirror is needed to execute the workflow.
-'@ | Set-Content -Encoding utf8 docs\adr\001-ci-platform.md

@@ -1,32 +1,37 @@
-﻿# Marquee – Film Screening REST API
+﻿# Final Cut: Marquee Film Screening REST API
 
 ## Project Overview
 
-Marquee is a Java-based REST API for managing films, genres, and film screenings.
+Marquee is a Java REST API for managing films, genres and film screenings. Final Cut is the next stage of the project: it makes the API safe to hand to outside users such as a local cinema or a film festival.
 
-The API allows clients to interact with resources using HTTP methods such as GET, POST, PUT, and DELETE. It uses standard HTTP status codes and JSON responses to communicate the outcome of requests.
+The API uses standard HTTP methods (GET, POST, PUT, DELETE), standard status codes and JSON. It has a layered architecture: domain models, repositories, services and HTTP handlers.
 
-The application uses a layered architecture consisting of domain models, repositories, services, and HTTP handlers.
+## What Final Cut Adds
+
+- **Safe queries.** Every query uses parameterised statements, so user input is always treated as data and never as SQL. Tests send `'; DROP TABLE films;--` through filters and request bodies and check that nothing is dropped.
+- **Transactions.** Operations that write to several tables are all-or-nothing: deleting a film, deleting a genre, and creating a film together with its genres. Rollback tests prove that a failure part-way leaves no partial data.
+- **Create a film with genres.** `POST /films` accepts an optional `genre_ids` list (see `API.md`).
+- **Decision records.** The reasons behind our choices are in `docs/adr/`.
+- **Retro notes.** The Marquee retro and our action items are in `docs/retro/marquee-retro.md`.
+
+Schema migrations, request logging, safe 500 responses and the CI pipeline are added in their own pull requests. Their setup steps are listed under "Final Cut Setup Notes" below once they are merged.
 
 ## Technologies
 
 - Java 25
 - Apache Maven
-- SQLite
-- SQLite JDBC
-- Gson for JSON processing
-- JUnit 5 for automated testing
+- SQLite and the SQLite JDBC driver
+- Gson for JSON
+- JUnit 5 for automated tests
 - Java built-in HTTP server
 
 ## Prerequisites
-
-Before running the project, ensure you have:
 
 - Java Development Kit (JDK) 25 or later
 - Apache Maven 3.9 or later
 - Git
 
-Verify your installations:
+Check your installations:
 
 ```bash
 java -version
@@ -36,22 +41,87 @@ git --version
 
 ## Getting the Project
 
-Clone the repository:
-
 ```bash
-git clone <repository-url>
+git clone https://gitea.kood.tech/effiewachara/final-cut.git
+cd final-cut
 ```
 
-Navigate into the project directory:
+## Quick Start (from a fresh clone)
+
+Run these from inside the `final-cut` folder. The commands must be run there, because the app reads `sql/schema.sql` and `sql/seed.sql` relative to the project root.
+
+**1. Run the tests**
 
 ```bash
-cd marquee
+mvn clean test
+```
+
+All tests should pass. They start a real HTTP server on a random free port and use a temporary database, so they do not touch your own data.
+
+**2. Start the API**
+
+```bash
+mvn compile exec:java "-Dexec.mainClass=tech.kood.marquee.Main"
+```
+
+When it starts, it prints the port, the database file and the base URL:
+
+```text
+Marquee API server started on port 8080
+Database: data/marquee.db
+API base URL: http://localhost:8080
+```
+
+Alternatively, run the `tech.kood.marquee.Main` class from IntelliJ.
+
+**3. Check that it works**
+
+In a second terminal (PowerShell):
+
+```powershell
+curl.exe http://localhost:8080/films
+```
+
+You should get a JSON response with `page`, `per_page`, `total` and `films`.
+
+**4. Try the injection attack**
+
+```powershell
+curl.exe "http://localhost:8080/films?title=%27%3B%20DROP%20TABLE%20films%3B--"
+```
+
+The API answers normally with an empty list, because the text is searched for as a title and never run as SQL. Run the first command again and the films are still there.
+
+**5. Stop the server**
+
+Press `Ctrl+C` in the terminal where it is running.
+
+**Start with a fresh database**
+
+Stop the server, delete `data/marquee.db`, and start it again. The schema and seed data are loaded on startup.
+
+## Configuration
+
+| Variable | Default | Description |
+|---|---|---|
+| `PORT` | `8080` | HTTP server port |
+| `MARQUEE_DB_PATH` | `data/marquee.db` | SQLite database file location |
+
+Example in PowerShell:
+
+```powershell
+$env:PORT = "8081"
+$env:MARQUEE_DB_PATH = "data/test.db"
+mvn compile exec:java "-Dexec.mainClass=tech.kood.marquee.Main"
 ```
 
 ## Project Structure
 
 ```text
-marquee/
+final-cut/
+├── docs/
+│   ├── adr/              (architecture decision records)
+│   └── retro/            (retro notes)
 ├── sql/
 │   ├── schema.sql
 │   └── seed.sql
@@ -75,141 +145,78 @@ marquee/
 
 ## Database
 
-Marquee uses SQLite for persistent data storage.
+Marquee uses SQLite. The schema is in `sql/schema.sql` and creates four tables:
 
-The database schema is defined in `sql/schema.sql`. It creates four tables:
+- `films`: film information.
+- `genres`: available genres.
+- `film_genres`: links films and genres (many-to-many).
+- `screenings`: scheduled screenings, each belonging to a film.
 
-- `films` – stores film information.
-- `genres` – stores available film genres.
-- `film_genres` – connects films and genres through a many-to-many relationship.
-- `screenings` – stores scheduled film screenings.
+The tables use primary keys, foreign keys, unique constraints and cascading deletes. Demonstration data is in `sql/seed.sql`.
 
-Films and genres have a many-to-many relationship implemented through the `film_genres` junction table. Each screening belongs to a film, and foreign-key constraints maintain these relationships.
-
-Initial demonstration data is provided in `sql/seed.sql`.
-
-The database uses:
-
-- Primary keys to identify records.
-- Foreign keys to maintain relationships.
-- Unique constraints to prevent duplicate values.
-- Cascading deletes to maintain referential integrity.
-
-The default database location is:
-
-```text
-data/marquee.db
-```
-
-The database location can be changed using the `MARQUEE_DB_PATH` environment variable.
-
-## Build and Test
-
-Run the automated test suite:
+## Tests
 
 ```bash
 mvn clean test
 ```
 
-This command cleans previous build output, compiles the project, and executes the tests.
+The suite covers:
 
-To compile and package the project:
+- The original Marquee API behaviour (CRUD, filters, pagination, 400/404/405/409 errors).
+- SQL injection attempts through filters and request bodies (`SqlInjectionTest`).
+- Transaction rollback when the last step of a multi-table write fails (`TransactionRollbackTest`).
+- Creating a film with `genre_ids` through the real API (`FilmWithGenresApiTest`).
 
-```bash
-mvn clean package
-```
+All tests run against the real API and a real SQLite database. See `docs/adr/test-framework.md` for why we use JUnit 5.
 
-## Running the Server
+## Testing the API by Hand
 
-The application starts an HTTP server on port `8080` by default.
+A Postman collection is provided at `collection/marquee.postman_collection.json`.
 
-Run the `tech.kood.marquee.Main` class from your IDE with the project dependencies available on the classpath.
+1. Start the API.
+2. Import the collection into Postman.
+3. Set the `baseUrl` collection variable to `http://localhost:8080`.
+4. Send requests from the collection.
 
-Alternatively, configure the following environment variables before starting the application:
-
-| Variable | Default | Description |
-|---|---|---|
-| `PORT` | `8080` | HTTP server port |
-| `MARQUEE_DB_PATH` | `data/marquee.db` | SQLite database file location |
-
-For example, in PowerShell:
-
-```powershell
-$env:PORT = "8080"
-$env:MARQUEE_DB_PATH = "data/marquee.db"
-```
-
-When the server starts successfully, it prints the server port, database location, and API base URL.
-
-The default API base URL is:
-
-```text
-http://localhost:8080
-```
-
-The application initializes the database schema and loads the SQL seed data when the server starts.
-
-## Testing the API
-
-The API can be tested using Postman or another HTTP client.
-
-A Postman collection is provided at:
-
-```text
-collection/marquee.postman_collection.json
-```
-
-To use it:
-
-1. Start the Marquee API server.
-2. Open Postman.
-3. Import `collection/marquee.postman_collection.json`.
-4. Set the `baseUrl` collection variable to `http://localhost:8080`.
-5. Send requests from the collection.
-
-The collection includes examples for:
-
-- Creating, listing, retrieving, updating, and deleting films.
-- Filtering films by title, year, and genre, and paginating across multiple pages (default page size: `20`, max: `100`).
-- Assigning and removing genres from films, including duplicate assignment conflict (`409`) checks.
-- Creating, listing, and deleting genres, including duplicate name conflict (`409`) checks.
-- Creating, listing, retrieving, updating, and deleting screenings.
-- Filtering screenings by film, venue, and date, and testing nonexistent film (`404`) handling.
-- Testing invalid input (`400`), malformed JSON (`400`), missing resources (`404`), and unsupported HTTP methods (`405`).
-
-Screening requests require an existing film ID in the database.
+Screening requests need an existing film ID.
 
 ## Documentation
 
-- **API Documentation:** `API.md` (endpoints, methods, request/response examples, status codes, and default page size).
-- **Entity Relationship Diagram:** `ERD.md` (tables, columns, types, constraints, and relationships).
-- **Design Decisions:** `DESIGN.md` (architectural, endpoint, error-handling, and data-model rationale).
+- `API.md`: endpoints, request and response examples, status codes.
+- `ERD.md`: tables, columns, types and relationships.
+- `DESIGN.md`: design decisions for the original Marquee project.
+- `docs/adr/`: Final Cut decision records.
+- `docs/retro/marquee-retro.md`: Marquee retro and Final Cut action items.
 
 ## Error Handling
-
-The API uses standard HTTP status codes, including:
 
 | Status Code | Meaning |
 |---|---|
 | `200 OK` | Request completed successfully. |
-| `201 Created` | A resource was created successfully. |
-| `204 No Content` | Request succeeded without a response body. |
-| `400 Bad Request` | Request contains invalid input. |
-| `404 Not Found` | Requested resource or route does not exist. |
-| `405 Method Not Allowed` | HTTP method is not supported for the endpoint. |
+| `201 Created` | A resource was created. |
+| `204 No Content` | Success with no response body. |
+| `400 Bad Request` | Invalid input. |
+| `404 Not Found` | Resource or route does not exist. |
+| `405 Method Not Allowed` | Method not supported for this endpoint. |
 | `409 Conflict` | Request conflicts with existing data. |
 | `500 Internal Server Error` | Unexpected server-side error. |
 
-Error responses are returned in JSON format.
+Errors are returned as JSON.
+
+## Final Cut Setup Notes
+
+These sections are updated as each piece is merged.
+
+- **Migrations:** the database is currently created from `sql/schema.sql` when the server starts. This section is replaced with the migration steps when the migrations pull request is merged.
+- **Logging:** request logging is added in its own pull request.
+- **CI:** the pipeline configuration is added in its own pull request.
 
 ## Development
 
-The project follows a layered architecture:
+- **Domain:** application entities.
+- **Repository:** database operations. Multi-table writes run inside a transaction (`Database.inTransaction`).
+- **Service:** business rules and validation.
+- **HTTP:** requests, responses and routing.
+- **Infrastructure:** database connection and setup.
 
-- **Domain:** Represents application entities.
-- **Repository:** Handles database operations.
-- **Service:** Implements business rules and validation.
-- **HTTP:** Handles requests, responses, and routing.
-- **Infrastructure:** Provides database connectivity and initialization.
-
-This separation keeps database access, business logic, and HTTP communication independent and easier to maintain.
+Work is done on a branch per piece and merged through a pull request. See `docs/retro/marquee-retro.md` for our working agreements.

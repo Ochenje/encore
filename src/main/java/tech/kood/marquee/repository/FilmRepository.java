@@ -86,15 +86,65 @@ public final class FilmRepository {
         return findById(newId).orElseThrow();
     }
 
-    // Deletes one film. Its screenings and genre links go with it,
-    // because the tables use ON DELETE CASCADE.
+    // Adds a film AND links all its genres as ONE transaction.
+    // If any step fails (for example a genre that does not exist),
+    // everything is undone and no film is left behind.
+    public Film createWithGenres(String title, int year, String description,
+                                 String createdAt, List<Long> genreIds) throws SQLException {
+        long newId = db.inTransaction(conn -> {
+            long id;
+            // Step 1: add the film itself
+            try (PreparedStatement ps = conn.prepareStatement(
+                    "INSERT INTO films (title, year, description, created_at) VALUES (?, ?, ?, ?)",
+                    Statement.RETURN_GENERATED_KEYS)) {
+                ps.setString(1, title);
+                ps.setInt(2, year);
+                ps.setString(3, description); // can be null
+                ps.setString(4, createdAt);
+                ps.executeUpdate();
+                try (ResultSet keys = ps.getGeneratedKeys()) {
+                    keys.next();
+                    id = keys.getLong(1);
+                }
+            }
+            // Step 2: link each genre to the new film
+            for (Long genreId : genreIds) {
+                try (PreparedStatement ps = conn.prepareStatement(
+                        "INSERT INTO film_genres (film_id, genre_id) VALUES (?, ?)")) {
+                    ps.setLong(1, id);
+                    ps.setLong(2, genreId);
+                    ps.executeUpdate();
+                }
+            }
+            return id;
+        });
+        // The transaction is finished and saved, so now read the full film back
+        return findById(newId).orElseThrow();
+    }
+    // Deletes one film and everything that belongs to it, as ONE transaction.
+    // If any step fails, all steps are undone and the film stays exactly as it was.
     // Returns true if a film was deleted, false if the id did not exist.
     public boolean deleteById(long id) throws SQLException {
-        try (Connection conn = db.getConnection();
-             PreparedStatement ps = conn.prepareStatement("DELETE FROM films WHERE film_id = ?")) {
-            ps.setLong(1, id);
-            return ps.executeUpdate() > 0; // number of rows deleted: 0 means nothing was found
-        }
+        return db.inTransaction(conn -> {
+            // Step 1: remove the film's genre links
+            try (PreparedStatement ps = conn.prepareStatement(
+                    "DELETE FROM film_genres WHERE film_id = ?")) {
+                ps.setLong(1, id);
+                ps.executeUpdate();
+            }
+            // Step 2: remove the film's screenings
+            try (PreparedStatement ps = conn.prepareStatement(
+                    "DELETE FROM screenings WHERE film_id = ?")) {
+                ps.setLong(1, id);
+                ps.executeUpdate();
+            }
+            // Step 3: remove the film itself
+            try (PreparedStatement ps = conn.prepareStatement(
+                    "DELETE FROM films WHERE film_id = ?")) {
+                ps.setLong(1, id);
+                return ps.executeUpdate() > 0; // 0 rows means no such film
+            }
+        });
     }
 
     // Changes the title, year and description of an existing film.

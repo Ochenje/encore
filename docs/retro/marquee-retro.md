@@ -126,5 +126,12 @@ added in a follow-up commit, also before any Final Cut code.
 
 
 
-To be completed at the end of Final Cut.
+Reviewed on 2026-12-03, after the work was merged.
+
+1. Commit small and often: Done. The history has many small commits with clear messages, and no backup files were committed.
+2. One branch per piece, merged through a pull request: Done. Every change reached main through a pull request.
+3. Pull main before starting a new branch: Mostly done. The migrations branch had to merge main in before it could be merged.
+4. Keep docs in the same pull request as the code: Partly done. API.md was updated with the genre_ids change, but the README setup notes were updated in a separate pull request after migrations, logging and CI had merged.
+5. Read the brief together before coding: The work was divided into three parts (A, B and C) before any code was written.
+6. Hold a 30-minute kickoff meeting: The work was divided at the start. We did not record whether this was a separate meeting.
 

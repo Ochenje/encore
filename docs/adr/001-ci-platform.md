@@ -1,54 +1,54 @@
-﻿# ADR: CI platform
+# ADR: CI platform
 
-- Status: Accepted
-- Date: 2026-12-02
-- Author: Tabitha Okumu
+- Status: Accepted (updated)
+- Date: 2026-12-03
+- Author: Tabitha Okumu (original), updated by Effie Wachara
 
 ## Context
 
-Final Cut requires automated builds and tests on every push and pull
-request. Failed tests should prevent changes from being merged.
+Final Cut requires automated builds and tests on every push. Failed
+tests should be visible before changes are merged.
 
-The project is hosted in the school's Gitea instance. The repository
-already contains a GitHub Actions workflow, but Gitea and GitHub Actions
-are separate platforms. A successful GitHub Actions run does not
-automatically protect merges in Gitea.
+The project is hosted in the school's Gitea instance. We checked the
+repository settings there and found no Actions option, so Gitea Actions
+is not available. The repository originally contained a GitHub Actions
+workflow, but that cannot run on the school Gitea.
 
 ## Decision
 
-Use GitHub Actions to run the Maven test suite on every push and on
-pull requests targeting the main branch.
+Use GitLab CI. The pipeline is defined in .gitlab-ci.yml. It uses the
+image maven:3.9-eclipse-temurin-25 (Maven with Java 25) and runs:
 
-The workflow uses Ubuntu, Eclipse Temurin Java 25, and runs:
+    mvn --batch-mode --no-transfer-progress clean test
 
-    mvn --batch-mode --no-transfer-progress test
+The school Gitea repository remains the primary repository. A GitLab
+project holds a copy, and we push to it as a second remote called
+gitlab. Every push to GitLab starts a pipeline.
 
-The school Gitea repository remains the primary project repository.
-A GitHub repository or mirror is required for GitHub Actions to execute
-this workflow.
-
-GitHub Actions results will provide CI verification. We will not claim
-that they automatically block merges in Gitea. Merge protection must
-be configured separately if the hosting platform supports it.
+The first pipeline passed with 32 tests and no failures. This is the
+run we demonstrate. The earlier GitHub Actions workflow is replaced by
+this pipeline.
 
 ## Other options
 
-- Gitea Actions: Would integrate CI directly with the primary repository,
-  but its availability and configuration in the school environment have
-  not been established.
-- Jenkins: Would require a separately maintained CI server and additional
-  configuration.
-- No automated CI: Would not satisfy the requirement for automated
-  testing on pushes and pull requests.
+- GitHub Actions: This was our first choice. It works the same way but
+  needs a GitHub repository, and a GitLab account was already available.
+- Gitea Actions: Would run CI inside the primary repository, but it is
+  not enabled on the school server.
+- Jenkins: Needs a separately maintained server and more setup.
+- No automated CI: Does not meet the requirement.
 
 ## Consequences
 
 Good:
-- Tests can run automatically on pushes and pull requests.
-- The workflow uses the existing Maven and JUnit 5 setup.
-- No additional project dependency is required.
+- Tests run automatically on a push to the GitLab copy.
+- It uses the existing Maven and JUnit 5 setup, with no new dependency.
+- The shared runners and the Maven cache come with GitLab.
 
 Trade-offs:
-- GitHub Actions does not automatically protect merges in Gitea.
-- The workflow must be maintained alongside the Gitea repository.
-- A GitHub repository or mirror is needed to execute the workflow.
+- GitLab CI cannot block a merge on Gitea. Merge protection on Gitea
+  requires one approval, and the reviewer runs mvn clean test before
+  approving.
+- The pipeline only runs when someone pushes to the gitlab remote, so
+  the copy can fall behind Gitea.
+- Two hosting platforms must be kept in step.

@@ -1,0 +1,15 @@
+# Runs the Maven test suite on every push.
+image: maven:3.9-eclipse-temurin-25
+
+variables:
+  # Keep downloaded libraries inside the project so GitLab can cache them
+  MAVEN_OPTS: "-Dmaven.repo.local=$CI_PROJECT_DIR/.m2/repository"
+
+cache:
+  paths:
+    - .m2/repository
+
+test:
+  stage: test
+  script:
+    - mvn --batch-mode --no-transfer-progress clean test

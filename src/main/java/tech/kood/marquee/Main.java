@@ -1,9 +1,9 @@
-
 package tech.kood.marquee;
 
 import com.sun.net.httpserver.HttpServer;
 import tech.kood.marquee.http.FilmHandler;
 import tech.kood.marquee.http.GenreHandler;
+import tech.kood.marquee.http.LoggingHandler;
 import tech.kood.marquee.http.RouterHandler;
 import tech.kood.marquee.http.ScreeningHandler;
 import tech.kood.marquee.infrastructure.Database;
@@ -111,7 +111,7 @@ public final class Main {
         HttpServer server = HttpServer.create(
                 new InetSocketAddress(port), 0);
 
-        server.createContext("/", router);
+        server.createContext("/", new LoggingHandler(router));
         server.start();
 
         System.out.println(

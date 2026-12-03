@@ -7,8 +7,13 @@ import tech.kood.marquee.service.ApiException;
 
 import java.io.IOException;
 import java.util.List;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 public final class RouterHandler implements HttpHandler {
+
+    private static final Logger LOGGER =
+            Logger.getLogger(RouterHandler.class.getName());
 
     @FunctionalInterface
     public interface ResourceHandler {
@@ -120,7 +125,10 @@ public final class RouterHandler implements HttpHandler {
                     e.details());
 
         } catch (Exception e) {
-            e.printStackTrace();
+            LOGGER.log(
+                    Level.SEVERE,
+                    "Unexpected error while handling HTTP request",
+                    e);
 
             HttpUtil.sendError(
                     exchange,

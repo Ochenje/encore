@@ -48,7 +48,7 @@ cd final-cut
 
 ## Quick Start (from a fresh clone)
 
-Run these from inside the `final-cut` folder. The commands must be run there, because the app reads `sql/schema.sql` and `sql/seed.sql` relative to the project root.
+Run these from inside the `final-cut` folder. The commands must be run there, because the app reads `migrations/` and `sql/seed.sql` relative to the project root.
 
 **1. Run the tests**
 
@@ -122,8 +122,9 @@ final-cut/
 ├── docs/
 │   ├── adr/              (architecture decision records)
 │   └── retro/            (retro notes)
+├── migrations/
+│   └── 001..005_*.sql
 ├── sql/
-│   ├── schema.sql
 │   └── seed.sql
 ├── collection/
 │   └── marquee.postman_collection.json
@@ -145,7 +146,7 @@ final-cut/
 
 ## Database
 
-Marquee uses SQLite. The schema is in `sql/schema.sql` and creates four tables:
+Marquee uses SQLite. The schema is built from numbered files in `migrations/` (originally from `sql/schema.sql`) and creates four tables:
 
 - `films`: film information.
 - `genres`: available genres.
@@ -167,7 +168,7 @@ The suite covers:
 - Transaction rollback when the last step of a multi-table write fails (`TransactionRollbackTest`).
 - Creating a film with `genre_ids` through the real API (`FilmWithGenresApiTest`).
 
-All tests run against the real API and a real SQLite database. See `docs/adr/test-framework.md` for why we use JUnit 5.
+All tests run against the real API and a real SQLite database. See `docs/adr/004-test-framework.md` for why we use JUnit 5.
 
 ## Testing the API by Hand
 

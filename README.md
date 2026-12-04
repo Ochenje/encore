@@ -1,4 +1,4 @@
-﻿# Final Cut: Marquee Film Screening REST API
+# Final Cut: Marquee Film Screening REST API
 
 ## Project Overview
 
@@ -14,7 +14,7 @@ The API uses standard HTTP methods (GET, POST, PUT, DELETE), standard status cod
 - **Decision records.** The reasons behind our choices are in `docs/adr/`.
 - **Retro notes.** The Marquee retro and our action items are in `docs/retro/marquee-retro.md`.
 
-Schema migrations, request logging, safe 500 responses and the CI pipeline are added in their own pull requests. Their setup steps are listed under "Final Cut Setup Notes" below once they are merged.
+Schema migrations, structured request logging, safe 500 responses and a CI pipeline are also part of Final Cut. Their setup steps are under "Final Cut Setup Notes" below.
 
 ## Technologies
 
@@ -205,12 +205,50 @@ Errors are returned as JSON.
 
 ## Final Cut Setup Notes
 
-These sections are updated as each piece is merged.
+### Migrations
 
-- **Migrations:** the database is currently created from `sql/schema.sql` when the server starts. This section is replaced with the migration steps when the migrations pull request is merged.
-- **Logging:** request logging is added in its own pull request.
-- **CI:** the pipeline configuration is added in its own pull request.
+The database schema is built from numbered SQL files in `migrations/`, applied in order:
 
+| File | What it does |
+|---|---|
+| `001_create_films.sql` | Creates `films` |
+| `002_create_genres.sql` | Creates `genres` |
+| `003_create_film_genres.sql` | Creates `film_genres` |
+| `004_create_screenings.sql` | Creates `screenings` |
+| `005_add_runtime_minutes_to_films.sql` | Adds an optional `runtime_minutes` to `films` |
+
+The migration runner (`MigrationRunner`) keeps a `schema_migrations` table that records which files have been applied. When the server starts, it applies only the new files, each inside a transaction, so running it again changes nothing. A fresh database gets all five files. An older database gets only the ones it is missing.
+
+To change the schema, add the next numbered file, for example `006_add_something.sql`, and restart the server. Do not edit a file that has already been applied.
+
+To check that existing data survives the evolution migration, run:
+
+```bash
+mvn test "-Dtest=SchemaMigrationTest"
+```
+
+### Logging and errors
+
+Every request writes one JSON line to the server's standard output (the terminal where the server runs). This is an example:
+
+```json
+{"ts":"2026-12-03T10:00:00Z","method":"GET","path":"/films","status":200,"duration_ms":12}
+```
+
+Request bodies are never logged. If something unexpected goes wrong, the client receives a generic `500` response, and the details go to the server log only.
+
+### CI
+
+The school Gitea has no Actions feature, so the tests run on GitLab CI. The pipeline in `.gitlab-ci.yml` runs `mvn clean test` in a `maven:3.9-eclipse-temurin-25` container on every push to the GitLab project. To run it:
+
+```bash
+git remote add gitlab https://gitlab.com/true-group4110346/final-cut.git
+git push gitlab main
+```
+
+Pipelines are listed at https://gitlab.com/true-group4110346/final-cut/-/pipelines
+
+GitLab CI cannot block a merge on Gitea, so reviewers run `mvn clean test` locally before approving a pull request. The reasons are in `docs/adr/001-ci-platform.md`.
 ## Development
 
 - **Domain:** application entities.

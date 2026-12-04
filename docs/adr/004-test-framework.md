@@ -28,21 +28,21 @@ library.
 - JUnit 4: older, and our existing tests would need rewriting.
 - TestNG: capable, but adds a second framework to learn for no gain.
 - A mocking library such as Mockito: useful for isolated unit tests,
-&#x20; but the brief asks for tests against the real API and database.
+  but the brief asks for tests against the real API and database.
 
 ## Consequences
 
 Good:
 - No new dependency and no migration work. The 16 Marquee tests keep
-&#x20; working unchanged.
+  working unchanged.
 - Tests prove real behaviour end to end, including the database.
 - Everyone on the team already knows how to run them.
 
 Trade-offs:
 - Slower than mocked tests, because each test class starts a server
-&#x20; and builds a database.
+  and builds a database.
 - To force a failure in the rollback tests, we add a SQLite trigger
-&#x20; that aborts a delete. This depends on SQLite behaviour instead of a
-&#x20; mock, but it exercises the real transaction code.
+  that aborts a delete. This depends on SQLite behaviour instead of a
+  mock, but it exercises the real transaction code.
 - Tests in one class share a server and database, so each test must
-&#x20; use its own data and must not depend on test order.
+  use its own data and must not depend on test order.

@@ -1,4 +1,3 @@
-
 package tech.kood.marquee.http;
 
 import com.sun.net.httpserver.HttpExchange;
@@ -7,6 +6,7 @@ import tech.kood.marquee.service.ApiException;
 
 import java.io.IOException;
 import java.util.List;
+import java.util.Map;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -38,21 +38,43 @@ public final class RouterHandler implements HttpHandler {
     private final ResourceHandler filmHandler;
     private final ResourceHandler genreHandler;
     private final ResourceHandler screeningHandler;
+    private final TemplateRenderer renderer;
 
     public RouterHandler(
             ResourceHandler filmHandler,
             ResourceHandler genreHandler,
             ResourceHandler screeningHandler) {
+        this(filmHandler, genreHandler, screeningHandler, null);
+    }
 
+    public RouterHandler(
+            ResourceHandler filmHandler,
+            ResourceHandler genreHandler,
+            ResourceHandler screeningHandler,
+            TemplateRenderer renderer) {
         this.filmHandler = filmHandler;
         this.genreHandler = genreHandler;
         this.screeningHandler = screeningHandler;
+        this.renderer = renderer;
     }
 
     @Override
     public void handle(HttpExchange exchange) throws IOException {
         try {
             String path = exchange.getRequestURI().getPath();
+
+            if ("/".equals(path)) {
+                exchange.getResponseHeaders().set("Location", "/films");
+                exchange.sendResponseHeaders(302, -1);
+                exchange.close();
+                return;
+            }
+
+            if (path.startsWith("/static/")) {
+                StaticAssetHandler.handle(exchange, path);
+                return;
+            }
+
             String[] parts = path.split("/", -1);
 
             if (parts.length < 2
@@ -61,9 +83,6 @@ public final class RouterHandler implements HttpHandler {
                 throw ApiException.notFound("Route not found");
             }
 
-            // Film genre routes:
-            // POST /films/{filmId}/genres
-            // DELETE /films/{filmId}/genres/{genreId}
             if (parts[1].equals("films")
                     && (parts.length == 4 || parts.length == 5)) {
 
@@ -91,7 +110,6 @@ public final class RouterHandler implements HttpHandler {
                 return;
             }
 
-            // Ordinary collection and individual resource routes
             if (parts.length > 3
                     || (parts.length == 3 && parts[2].isBlank())) {
                 throw ApiException.notFound("Route not found");
@@ -118,6 +136,14 @@ public final class RouterHandler implements HttpHandler {
             handler.handle(exchange, id);
 
         } catch (ApiException e) {
+            if (renderer != null
+                    && ContentNegotiation.resolveFormat(exchange)
+                    == ContentNegotiation.Format.HTML) {
+                renderer.render(exchange, e.statusCode(), "error.ftlh",
+                        Map.of("code", e.statusCode(),
+                                "message", e.getMessage()));
+                return;
+            }
             HttpUtil.sendError(
                     exchange,
                     e.statusCode(),
@@ -130,6 +156,14 @@ public final class RouterHandler implements HttpHandler {
                     "Unexpected error while handling HTTP request",
                     e);
 
+            if (renderer != null
+                    && ContentNegotiation.resolveFormat(exchange)
+                    == ContentNegotiation.Format.HTML) {
+                renderer.render(exchange, 500, "error.ftlh",
+                        Map.of("code", 500,
+                                "message", "Internal server error"));
+                return;
+            }
             HttpUtil.sendError(
                     exchange,
                     500,

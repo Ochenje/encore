@@ -2,7 +2,7 @@
 
 ## Project Overview
 
-**Encore** is the continuation of **Final Cut** and **Marquee**. It adds a server-rendered HTML web interface on top of the existing Java REST API so cinema visitors can browse films, inspect film details and genres, and search upcoming screenings in a browser while keeping the JSON API intact on the same routes.
+**Encore** is the continuation of **Final Cut** and **Marquee**. It adds a server-rendered HTML web interface on top of the existing Java REST API so cinema visitors can browse films, inspect film details and genres, and search upcoming screenings in a browser—while keeping the JSON API intact on the exact same routes.
 
 ## What Encore Adds
 

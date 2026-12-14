@@ -1,6 +1,7 @@
 package tech.kood.marquee.http;
 
 import com.sun.net.httpserver.HttpExchange;
+import freemarker.core.HTMLOutputFormat;
 import freemarker.template.Configuration;
 import freemarker.template.Template;
 import freemarker.template.TemplateException;
@@ -21,6 +22,7 @@ public final class TemplateRenderer {
         cfg.setDefaultEncoding("UTF-8");
         cfg.setOutputEncoding("UTF-8");
         cfg.setURLEscapingCharset("UTF-8");
+        cfg.setOutputFormat(HTMLOutputFormat.INSTANCE);
         cfg.setTemplateExceptionHandler(TemplateExceptionHandler.RETHROW_HANDLER);
         cfg.setLogTemplateExceptions(false);
     }

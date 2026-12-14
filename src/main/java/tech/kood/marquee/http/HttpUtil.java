@@ -60,7 +60,9 @@ public final class HttpUtil {
 
     public static Map<String, String> parseQuery(String rawQuery) {
         Map<String, String> params = new LinkedHashMap<>();
-        if (rawQuery == null || rawQuery.isBlank()) return params;
+        if (rawQuery == null || rawQuery.isBlank()) {
+            return params;
+        }
         for (String pair : rawQuery.split("&")) {
             int eq = pair.indexOf('=');
             if (eq > 0) {
@@ -73,7 +75,9 @@ public final class HttpUtil {
     }
 
     public static int parsePositiveInt(String raw, int defaultVal, String fieldName) {
-        if (raw == null || raw.isBlank()) return defaultVal;
+        if (raw == null || raw.isBlank()) {
+            return defaultVal;
+        }
         try {
             int val = Integer.parseInt(raw.trim());
             if (val <= 0) {

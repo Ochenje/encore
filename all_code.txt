@@ -1,0 +1,5442 @@
+==> ./API.md <==
+﻿# Marquee REST API Documentation
+
+## 1. Overview
+
+Marquee is a Java-based REST API for managing films, genres, and film screenings.
+
+The API uses HTTP methods to perform operations and JSON for request and response bodies.
+
+It follows a layered architecture consisting of HTTP handlers, services, repositories, domain models, and database infrastructure.
+
+## 2. Base URL
+
+When running locally, the default base URL is:
+
+```text
+http://localhost:8080
+```
+
+The server port can be configured using the `PORT` environment variable.
+
+## 3. Resources and Endpoints
+
+| Resource | Method | Endpoint | Description |
+|---|---|---|---|
+| Films | GET | `/films` | List films with optional filtering and pagination |
+| Films | POST | `/films` | Create a film |
+| Film | GET | `/films/{id}` | Retrieve a film |
+| Film | PUT | `/films/{id}` | Update a film |
+| Film | DELETE | `/films/{id}` | Delete a film |
+| Film genres | POST | `/films/{filmId}/genres` | Assign a genre to a film |
+| Film genre | DELETE | `/films/{filmId}/genres/{genreId}` | Remove a genre from a film |
+| Genres | GET | `/genres` | List genres |
+| Genres | POST | `/genres` | Create a genre |
+| Genre | DELETE | `/genres/{id}` | Delete a genre |
+| Screenings | GET | `/screenings` | List screenings |
+| Screenings | POST | `/screenings` | Create a screening |
+| Screening | GET | `/screenings/{id}` | Retrieve a screening |
+| Screening | PUT | `/screenings/{id}` | Update a screening |
+| Screening | DELETE | `/screenings/{id}` | Delete a screening |
+
+Resource IDs must be positive integers.
+
+## 4. Films
+
+### 4.1 List films
+
+Retrieves films with optional filtering and pagination.
+
+**Request**
+
+```http
+GET /films
+```
+
+**Query parameters**
+
+| Parameter | Description |
+|---|---|
+| `page` | Page number |
+| `per_page` | Number of films per page |
+| `title` | Filters films by title, using a case-insensitive partial match |
+| `year` | Filters films by exact release year |
+| `genre` | Filters films by genre name, using a case-insensitive exact match |
+
+Pagination defaults to page 1 and the configured service page size.
+
+**Examples**
+
+List all films:
+
+```http
+GET /films
+```
+
+Filter by title:
+
+```http
+GET /films?title=Matrix
+```
+
+Filter by year:
+
+```http
+GET /films?year=1999
+```
+
+Filter by genre:
+
+```http
+GET /films?genre=Action
+```
+
+Combine filters and pagination:
+
+```http
+GET /films?genre=Action&year=1999&page=1&per_page=5
+```
+
+**Success response: `200 OK`**
+
+Returns a JSON object containing pagination information and the matching films.
+
+Film records include:
+
+- `film_id`
+- `title`
+- `year`
+- `description`
+- `created_at`
+- `genres`
+
+In collection responses, the description may be null.
+
+### 4.2 Create a film
+
+Creates a new film.
+
+**Request**
+
+```http
+POST /films
+Content-Type: application/json
+```
+
+**Request body**
+
+```json
+{
+  "title": "The Matrix",
+  "year": 1999,
+  "description": "A computer hacker discovers the nature of reality."
+}
+```
+**Optional field: `genre_ids`**
+
+A list of genre IDs to attach to the new film. If it is left out, the film is created with no genres, exactly as before.
+
+```json
+{
+  "title": "The Matrix",
+  "year": 1999,
+  "description": "A computer hacker discovers the nature of reality.",
+  "genre_ids": [1, 2]
+}
+```
+
+The film and its genre links are saved together as one transaction. If any genre does not exist, nothing is saved: no film is created and the API returns `404`. A genre listed more than once is counted once. The `201` response includes the film's genres.
+**Success response: `201 Created`**
+
+Returns the created film, including its generated ID and film information.
+
+**Possible error responses**
+
+| Status | Reason |
+|---|---|
+| 400 | Missing or invalid film data, or invalid `genre_ids` |
+| 404 | A genre in `genre_ids` does not exist (no film is created) |
+| 409 | Conflict with existing data, where applicable |
+
+### 4.3 Retrieve a film
+
+Retrieves a film by its ID.
+
+**Request**
+
+```http
+GET /films/{id}
+```
+
+Example:
+
+```http
+GET /films/1
+```
+
+**Success response: `200 OK`**
+
+Returns the requested film, including its description and associated genres.
+
+**Possible error responses**
+
+| Status | Reason |
+|---|---|
+| 400 | Invalid resource ID |
+| 404 | Film does not exist |
+
+### 4.4 Update a film
+
+Updates an existing film.
+
+**Request**
+
+```http
+PUT /films/{id}
+Content-Type: application/json
+```
+
+**Request body**
+
+```json
+{
+  "title": "The Matrix",
+  "year": 1999,
+  "description": "An updated film description."
+}
+```
+
+**Success response: `200 OK`**
+
+Returns the updated film.
+
+**Possible error responses**
+
+| Status | Reason |
+|---|---|
+| 400 | Invalid request data |
+| 404 | Film does not exist |
+
+### 4.5 Delete a film
+
+Deletes a film by its ID.
+
+**Request**
+
+```http
+DELETE /films/{id}
+```
+
+Example:
+
+```http
+DELETE /films/1
+```
+
+**Success response: `204 No Content`**
+
+No response body is returned.
+
+Deleting a film also removes its associated screenings and film-genre relationships through database cascading constraints.
+
+**Possible error responses**
+
+| Status | Reason |
+|---|---|
+| 400 | Invalid resource ID |
+| 404 | Film does not exist |
+
+### 4.6 Assign a genre to a film
+
+Associates an existing genre with a film.
+
+**Request**
+
+```http
+POST /films/{filmId}/genres
+Content-Type: application/json
+```
+
+**Request body**
+
+```json
+{
+  "genre_id": 1
+}
+```
+
+**Success response**
+
+The API returns the updated film information with its associated genres.
+
+**Possible error responses**
+
+| Status | Reason |
+|---|---|
+| 400 | Invalid film or genre ID, or invalid request data |
+| 404 | Film or genre does not exist |
+| 409 | Relationship already exists, where applicable |
+
+### 4.7 Remove a genre from a film
+
+Removes a genre association from a film without deleting the genre itself.
+
+**Request**
+
+```http
+DELETE /films/{filmId}/genres/{genreId}
+```
+
+Example:
+
+```http
+DELETE /films/1/genres/2
+```
+
+**Success response: `204 No Content`**
+
+No response body is returned.
+
+**Possible error responses**
+
+| Status | Reason |
+|---|---|
+| 400 | Invalid film or genre ID |
+| 404 | Film, genre, or relationship does not exist |
+
+## 5. Genres
+
+### 5.1 List genres
+
+Retrieves all available genres.
+
+**Request**
+
+```http
+GET /genres
+```
+
+**Success response: `200 OK`**
+
+Returns a JSON array of genres.
+
+Example:
+
+```json
+[
+  {
+    "genre_id": 1,
+    "name": "Thriller"
+  },
+  {
+    "genre_id": 2,
+    "name": "Comedy"
+  }
+]
+```
+
+### 5.2 Create a genre
+
+Creates a new genre.
+
+**Request**
+
+```http
+POST /genres
+Content-Type: application/json
+```
+
+**Request body**
+
+```json
+{
+  "name": "Thriller"
+}
+```
+
+**Success response: `201 Created`**
+
+Returns the created genre.
+
+**Possible error responses**
+
+| Status | Reason |
+|---|---|
+| 400 | Missing, blank, or invalid genre name |
+| 409 | A genre with the same name already exists |
+
+Genre names are trimmed before being stored. Duplicate checking is case-insensitive.
+
+### 5.3 Delete a genre
+
+Deletes a genre using its ID.
+
+**Request**
+
+```http
+DELETE /genres/{id}
+```
+
+Example:
+
+```http
+DELETE /genres/1
+```
+
+**Success response: `204 No Content`**
+
+No response body is returned.
+
+Deleting a genre also removes its associated relationships from the `film_genres` table through the database's cascading foreign key.
+
+**Possible error responses**
+
+| Status | Reason |
+|---|---|
+| 400 | Invalid resource ID |
+| 404 | Genre does not exist |
+
+## 6. Screenings
+
+### 6.1 List screenings
+
+Retrieves screenings with optional pagination and filtering.
+
+**Request**
+
+```http
+GET /screenings
+```
+
+**Query parameters**
+
+| Parameter | Description | Default |
+|---|---|---|
+| `page` | Requested page number | 1 |
+| `per_page` | Number of results per page | 20 |
+| `film` | Filter by film ID | No filter |
+| `venue` | Filter by venue | No filter |
+| `date` | Filter by screening date | No filter |
+
+The page number and page size must be positive integers. The maximum page size is 100.
+
+**Examples**
+
+Retrieve all screenings:
+
+```http
+GET /screenings
+```
+
+Retrieve the first page with 10 results:
+
+```http
+GET /screenings?page=1&per_page=10
+```
+
+Filter by venue:
+
+```http
+GET /screenings?venue=Main%20Hall
+```
+
+Filter by film:
+
+```http
+GET /screenings?film=1
+```
+
+Filter by date:
+
+```http
+GET /screenings?date=2025-12-01
+```
+
+Combine filters:
+
+```http
+GET /screenings?film=1&venue=Main%20Hall&page=1&per_page=10
+```
+
+**Success response: `200 OK`**
+
+Returns a JSON object containing pagination information and the matching screenings.
+
+Example:
+
+```json
+{
+  "page": 1,
+  "per_page": 20,
+  "total": 1,
+  "screenings": [
+    {
+      "screening_id": 1,
+      "film_id": 1,
+      "film_title": "Example Film",
+      "venue": "Main Hall",
+      "screening_time": "2025-12-01T19:30:00Z"
+    }
+  ]
+}
+```
+
+### 6.2 Create a screening
+
+Creates a screening for an existing film.
+
+**Request**
+
+```http
+POST /screenings
+Content-Type: application/json
+```
+
+**Request body**
+
+```json
+{
+  "film_id": 1,
+  "venue": "Main Hall",
+  "screening_time": "2025-12-01T19:30:00Z"
+}
+```
+
+The screening time must be a valid ISO-8601 date-time containing an offset or timezone.
+
+**Success response: `201 Created`**
+
+Returns the created screening, including its generated ID and associated film title.
+
+**Possible error responses**
+
+| Status | Reason |
+|---|---|
+| 400 | Missing or invalid fields, or invalid screening time |
+| 404 | Referenced film does not exist |
+
+### 6.3 Retrieve a screening
+
+Retrieves a screening by its ID.
+
+**Request**
+
+```http
+GET /screenings/{id}
+```
+
+Example:
+
+```http
+GET /screenings/1
+```
+
+**Success response: `200 OK`**
+
+Returns the requested screening as JSON.
+
+**Possible error responses**
+
+| Status | Reason |
+|---|---|
+| 400 | Invalid resource ID |
+| 404 | Screening does not exist |
+
+### 6.4 Update a screening
+
+Updates an existing screening.
+
+**Request**
+
+```http
+PUT /screenings/{id}
+Content-Type: application/json
+```
+
+**Request body**
+
+```json
+{
+  "film_id": 1,
+  "venue": "Studio B",
+  "screening_time": "2025-12-02T20:00:00Z"
+}
+```
+
+**Success response: `200 OK`**
+
+Returns the updated screening.
+
+**Possible error responses**
+
+| Status | Reason |
+|---|---|
+| 400 | Invalid request data |
+| 404 | Screening or referenced film does not exist |
+
+### 6.5 Delete a screening
+
+Deletes a screening by its ID.
+
+**Request**
+
+```http
+DELETE /screenings/{id}
+```
+
+Example:
+
+```http
+DELETE /screenings/1
+```
+
+**Success response: `204 No Content`**
+
+No response body is returned.
+
+**Possible error responses**
+
+| Status | Reason |
+|---|---|
+| 400 | Invalid resource ID |
+| 404 | Screening does not exist |
+
+## 7. HTTP Status Codes
+
+The API uses standard HTTP status codes.
+
+| Status | Meaning |
+|---|---|
+| `200 OK` | Request completed successfully |
+| `201 Created` | Resource created successfully |
+| `204 No Content` | Request succeeded without a response body |
+| `400 Bad Request` | Invalid input or malformed request |
+| `404 Not Found` | Route or resource does not exist |
+| `405 Method Not Allowed` | HTTP method is not supported |
+| `409 Conflict` | Request conflicts with existing data |
+| `500 Internal Server Error` | Unexpected server-side error |
+
+## 8. Error Response Format
+
+Errors use a consistent JSON envelope.
+
+Example:
+
+```json
+{
+  "error": {
+    "code": 400,
+    "message": "Validation failed",
+    "details": [
+      "A field contains an invalid value"
+    ]
+  }
+}
+```
+
+The `details` array provides additional information when available.
+
+## 9. Data Integrity
+
+The API uses SQLite foreign key constraints to maintain relationships between resources.
+
+The database contains four tables:
+
+- `films`
+- `genres`
+- `film_genres`
+- `screenings`
+
+The `film_genres` table implements a many-to-many relationship between films and genres.
+
+Deleting a film cascades to its associated screenings and film-genre relationships. Deleting a genre cascades to its associated film-genre relationships.
+
+## 10. Testing
+
+The API can be tested using:
+
+- Automated integration tests in the Maven test suite.
+- Postman using `collection/marquee.postman_collection.json`.
+- Any HTTP client capable of sending JSON requests.
+
+Run the automated tests:
+
+```bash
+mvn clean test
+```
+
+For additional setup and execution instructions, see `README.md`.
+==> ./checkstyle.xml <==
+<?xml version="1.0"?>
+<!DOCTYPE module PUBLIC
+    "-//Checkstyle//DTD Checkstyle Configuration 1.3//EN"
+    "https://checkstyle.org">
+<module name="Checker">
+    <property name="charset" value="UTF-8"/>
+    <property name="severity" value="error"/>
+    <module name="FileTabCharacter">
+        <property name="eachLine" value="true"/>
+    </module>
+    <module name="TreeWalker">
+        <module name="UnusedImports"/>
+        <module name="RedundantImport"/>
+        <module name="NeedBraces"/>
+        <module name="EqualsHashCode"/>
+        <module name="SimplifyBooleanReturn"/>
+    </module>
+</module>
+
+==> ./DESIGN.md <==
+# Key Design Decisions
+
+This document records the architectural, API, and data-model choices made in Marquee and the reasoning behind them.
+
+## 1. Zero-Framework HTTP Server (`com.sun.net.httpserver`)
+- **Choice:** Built the HTTP layer directly on Java's built-in `com.sun.net.httpserver.HttpServer` with a custom `RouterHandler` instead of Spring Boot, Javalin, or Spark.
+- **Why:** Removes external framework magic so routing, query parsing, status code selection, and stream handling are explicit and easy to debug.
+
+## 2. Strict Three-Layer Architecture
+- **Choice:** Separated code into **HTTP Handlers** (`http/`), **Services** (`service/`), and **Repositories** (`repository/`), passing plain Java `record` DTOs (`domain/`) between layers.
+- **Why:** Keeps HTTP concerns (status codes, headers, JSON parsing) isolated from business rules (validation, conflict checks, timestamps) and SQL queries. Each layer can be tested independently without leaking SQL or HTTP details across boundaries.
+
+## 3. RESTful Endpoint & Resource Structure
+- **Choice:** Modeled resources around plural nouns (`/films`, `/genres`, `/screenings`) and represented the many-to-many film-genre link as a sub-resource (`POST /films/{filmId}/genres` and `DELETE /films/{filmId}/genres/{genreId}`).
+- **Why:** Sub-resource routes make ownership and relationship actions self-explanatory while avoiding a separate top-level `/film-genres` endpoint. Omitted `GET /genres/{id}` because genres are simple lookup pairs (`genre_id`, `name`) returned in full by `GET /genres`.
+
+## 4. Uniform JSON Error Envelope & Multi-Error Collection
+- **Choice:** Every `4xx` and `5xx` error returns `{"error": {"code": <int>, "message": <string>, "details": [...]}}`, and service validators collect all field errors before throwing `ApiException`.
+- **Why:** Clients only need one error parser regardless of which endpoint fails, and returning all validation failures in a single `400` response prevents frustrating round-trips when fixing invalid payloads.
+
+## 5. Server-Owned Fields & Full-Replacement `PUT`
+- **Choice:** `film_id`, `screening_id`, and `created_at` are generated by the database/server and ignored if supplied by clients. `PUT /films/{id}` requires all mutable fields (`title`, `year`, `description`).
+- **Why:** Prevents clients from spoofing audit timestamps or primary keys, and keeps `PUT` semantics strictly aligned with full resource replacement.
+
+## 6. Data Model, Cascade Deletes & ISO-8601 `TEXT` Timestamps
+- **Choice:**
+  - Used a composite primary key `(film_id, genre_id)` on `film_genres` with `ON DELETE CASCADE` on both foreign keys and on `screenings.film_id`.
+  - Enabled `PRAGMA foreign_keys = ON;` on every SQLite connection in `Database.getConnection()`.
+  - Stored `created_at` and `screening_time` as ISO-8601 UTC `TEXT` strings (`YYYY-MM-DDTHH:MM:SSZ`) and validated them via `java.time.OffsetDateTime`.
+- **Why:** The composite PK prevents duplicate genre assignments at the database level; `PRAGMA foreign_keys = ON` guarantees SQLite actually cleans up dependent screenings and genre links when a film is deleted; ISO-8601 `TEXT` preserves timezone offsets and sorts chronologically in SQLite without a native `DATETIME` type.
+
+## 7. List Projections & Offset Pagination
+- **Choice:** Collection endpoints (`GET /films`, `GET /screenings`) wrap results in `{"page", "per_page", "total", "<items>"}` with a default `per_page` of `20` (max `100`), and `GET /films` omits `description`.
+- **Why:** Bounding page sizes protects memory and network bandwidth as the catalogue grows, while omitting long descriptions in list views keeps list payloads lightweight (full details remain on `GET /films/{id}`).
+
+==> ./docs/adr/001-ci-platform.md <==
+# ADR: CI platform
+
+- Status: Accepted (updated)
+- Date: 2026-12-03
+- Author: Tabitha Okumu (original), updated by Effie Wachara
+
+## Context
+
+Final Cut requires automated builds and tests on every push. Failed
+tests should be visible before changes are merged.
+
+The project is hosted in the school's Gitea instance. We checked the
+repository settings there and found no Actions option, so Gitea Actions
+is not available. The repository originally contained a GitHub Actions
+workflow, but that cannot run on the school Gitea.
+
+## Decision
+
+Use GitLab CI. The pipeline is defined in .gitlab-ci.yml. It uses the
+image maven:3.9-eclipse-temurin-25 (Maven with Java 25) and runs:
+
+    mvn --batch-mode --no-transfer-progress clean test
+
+The school Gitea repository remains the primary repository. A GitLab
+project holds a copy, and we push to it as a second remote called
+gitlab. Every push to GitLab starts a pipeline.
+
+The first pipeline passed with 32 tests and no failures. This is the
+run we demonstrate. The earlier GitHub Actions workflow is replaced by
+this pipeline.
+
+## Other options
+
+- GitHub Actions: This was our first choice. It works the same way but
+  needs a GitHub repository, and a GitLab account was already available.
+- Gitea Actions: Would run CI inside the primary repository, but it is
+  not enabled on the school server.
+- Jenkins: Needs a separately maintained server and more setup.
+- No automated CI: Does not meet the requirement.
+
+## Consequences
+
+Good:
+- Tests run automatically on a push to the GitLab copy.
+- It uses the existing Maven and JUnit 5 setup, with no new dependency.
+- The shared runners and the Maven cache come with GitLab.
+
+Trade-offs:
+- GitLab CI cannot block a merge on Gitea. Merge protection on Gitea
+  requires one approval, and the reviewer runs mvn clean test before
+  approving.
+- The pipeline only runs when someone pushes to the gitlab remote, so
+  the copy can fall behind Gitea.
+- Two hosting platforms must be kept in step.
+==> ./docs/adr/002-logging-format.md <==
+
+# ADR: Structured request logging format
+
+- Status: Accepted
+- Date: 2026-12-02
+- Author: Tabitha Okumu
+
+## Context
+
+Final Cut requires each HTTP request to produce a structured log entry.
+The log must make it possible to trace requests and understand their
+outcomes without exposing sensitive request data.
+
+Plain text messages are harder to parse consistently and analyse
+automatically.
+
+## Decision
+
+Use one JSON log line for every HTTP request.
+
+Each request log entry contains:
+
+- `ts`: request timestamp in ISO-8601 format
+- `method`: HTTP request method
+- `path`: request path without query parameters
+- `status`: HTTP response status code
+- `duration_ms`: request processing time in milliseconds
+
+Request bodies and sensitive query parameters must not be logged.
+
+Unexpected server errors must be recorded on the server side for
+diagnostics. Client responses must contain a generic error message
+without stack traces, SQL statements, or internal database details.
+
+Use the existing Gson dependency to serialize log entries as JSON.
+
+## Other options
+
+- Plain text logging: Simple to read, but less consistent and harder
+  to parse automatically.
+- Logging request and response bodies: Provides more diagnostic
+  information but risks exposing sensitive data.
+- Adding a logging framework: Offers additional logging features but
+  introduces another dependency when Gson is already available.
+
+## Consequences
+
+Good:
+- Log entries have a consistent machine-readable format.
+- Requests can be traced by method, path, status, and duration.
+- Request bodies and query parameters are excluded from access logs.
+- No additional dependency is required.
+
+Trade-offs:
+- JSON logs are less convenient to read manually than simple messages.
+- Additional care is needed to ensure unexpected errors are logged
+  without exposing internal details to clients.
+
+==> ./docs/adr/003-migration-approach.md <==
+
+
+ADR 001: Custom SQLite Schema Migration Runner
+
+• Status: Accepted
+• Date: 2026-11-28
+• Owner: Person B
+
+Context
+
+In Marquee, the database schema was initialized by executing sql/schema.sql (CREATE TABLE IF NOT EXISTS) on every application startup. While sufficient for a fresh database, CREATE TABLE IF NOT EXISTS cannot alter existing tables (such as adding columns or constraints) without dropping data, and provides no history of which schema changes have been applied to an environment.
+
+Decision
+
+We implemented a lightweight, custom MigrationRunner in tech.kood.marquee.infrastructure that executes numbered .sql files from migrations/ in lexicographical order and records applied filenames in a schema_migrations(version, applied_at) table inside SQLite.
+
+Alternatives Considered
+
+1. Flyway / Liquibase: Industry-standard migration tools with checksum validation and rollback plugins, but they introduce heavy external dependency trees and configuration overhead for a zero-framework Java standard-library server.
+2. Ad-hoc CREATE TABLE IF NOT EXISTS script: Rejected because it cannot evolve existing schemas safely across developer laptops and production environments.
+
+Consequences
+
+• Positive: Zero new third-party dependencies; each migration runs inside an explicit transaction (commit on success, rollback on failure); idempotent startup across fresh and existing databases; easy to inspect and test in isolation.
+• Negative: Does not compute file checksums or support automatic downward migrations—applied migration files must be treated as immutable, and reversals require a new forward migration file.
+
+==> ./docs/adr/004-test-framework.md <==
+# ADR: Test framework
+
+- Status: Accepted
+- Date: 2026-11-30
+- Author: Effie Wachara
+
+## Context
+
+Final Cut adds behaviour that has to be proven by tests: SQL injection
+handling, transactions, migrations, logging and error handling. The
+brief says tests must run against the actual API: start the server,
+send requests, check responses.
+
+Marquee already had 16 tests written with JUnit 5, and they run from
+IntelliJ.
+
+## Decision
+
+We keep JUnit 5 (JUnit Jupiter 5.10.2, already listed in pom.xml).
+
+Our tests start the real HTTP server on a random free port, create a
+temporary SQLite database for the test class (JUnit's @TempDir), and
+send requests with Java's built-in HttpClient. We do not use a mocking
+library.
+
+## Other options
+
+- JUnit 4: older, and our existing tests would need rewriting.
+- TestNG: capable, but adds a second framework to learn for no gain.
+- A mocking library such as Mockito: useful for isolated unit tests,
+  but the brief asks for tests against the real API and database.
+
+## Consequences
+
+Good:
+- No new dependency and no migration work. The 16 Marquee tests keep
+  working unchanged.
+- Tests prove real behaviour end to end, including the database.
+- Everyone on the team already knows how to run them.
+
+Trade-offs:
+- Slower than mocked tests, because each test class starts a server
+  and builds a database.
+- To force a failure in the rollback tests, we add a SQLite trigger
+  that aborts a delete. This depends on SQLite behaviour instead of a
+  mock, but it exercises the real transaction code.
+- Tests in one class share a server and database, so each test must
+  use its own data and must not depend on test order.
+
+==> ./docs/retro/marquee-retro.md <==
+# Marquee retro and Final Cut action items
+
+This retro was held at the start of Final Cut, because no action items
+were recorded after Marquee. It was written before any Final Cut code.
+Effie's notes were committed first. Raphael's and Tabitha's input was
+added in a follow-up commit, also before any Final Cut code.
+
+---
+
+## 1. Retro input
+
+### Effie
+**What went badly**
+- We used file copies as backups (before-merge, README.local-backup)
+  instead of small commits.
+- Some changes were made locally but never committed or pushed.
+- Local README and DESIGN files drifted from the committed versions.
+
+**What went well**
+- Marquee met the project requirements.
+- Tests and CI were in place (src/test and .github/workflows).
+
+### Raphael
+**What went badly**
+- Team members didn't fully understand the project and what the
+  reviewers were looking for.
+
+**What went well**
+- Communication and kujituma (self-drive, putting in the effort).
+
+**What to do differently in Final Cut**
+- Understand the project first, before we start building.
+
+### Tabitha
+**What went badly**
+- Nothing went wrong from her side. The team was coordinated and
+  everyone did their part.
+
+**What went well**
+- Communication and commitment helped the team move smoothly.
+
+**What to do differently in Final Cut**
+- Before starting an assignment, hold a 30-minute meeting to discuss
+  what the project is about, then divide the work among ourselves.
+
+---
+
+## 2. Action items for Final Cut
+
+1. Commit small and often. No "before-..." backup files. Git is the
+   backup.
+2. One branch per piece of work, merged through a pull request.
+3. Pull main before starting any new branch, so local and remote match.
+4. Keep docs (README, ADRs) in the repo and update them in the same
+   pull request as the code they describe.
+5. Read the project brief together and make sure everyone understands
+   it and the review expectations before any code is written.
+6. Before each assignment, hold a 30-minute kickoff meeting to go over
+   what the project is about, then divide the work.
+
+---
+
+## 3. What we found when we revisited these
+
+Reviewed on 2026-12-03, after the work was merged.
+
+1. Commit small and often: Done. The history has many small commits with clear messages, and no backup files were committed.
+2. One branch per piece, merged through a pull request: Done. Every change reached main through a pull request.
+3. Pull main before starting a new branch: Mostly done. The migrations branch had to merge main in before it could be merged.
+4. Keep docs in the same pull request as the code: Partly done. API.md was updated with the genre_ids change, but the README setup notes were updated in a separate pull request after migrations, logging and CI had merged.
+5. Read the brief together before coding: The work was divided into three parts (A, B and C) before any code was written.
+6. Hold a 30-minute kickoff meeting: The work was divided at the start. We did not record whether this was a separate meeting.
+
+
+==> ./ERD.md <==
+# Entity Relationship Diagram
+
+```mermaid
+erDiagram
+    films ||--o{ film_genres : "has"
+    genres ||--o{ film_genres : "applies to"
+    films ||--o{ screenings : "is shown in"
+
+    films {
+        INTEGER film_id PK "AUTOINCREMENT"
+        TEXT title "NOT NULL"
+        INTEGER year "NOT NULL, CHECK year > 0"
+        TEXT description "nullable"
+        TEXT created_at "NOT NULL"
+    }
+
+    genres {
+        INTEGER genre_id PK "AUTOINCREMENT"
+        TEXT name UK "NOT NULL, UNIQUE"
+    }
+
+    film_genres {
+        INTEGER film_id PK, FK "ON DELETE CASCADE"
+        INTEGER genre_id PK, FK "ON DELETE CASCADE"
+    }
+
+    screenings {
+        INTEGER screening_id PK "AUTOINCREMENT"
+        INTEGER film_id FK "NOT NULL, ON DELETE CASCADE"
+        TEXT venue "NOT NULL"
+        TEXT screening_time "NOT NULL"
+    }
+```
+
+## Design notes
+
+- **film_genres is a link table.** A film has many genres and a genre covers many films, so the pair (film_id, genre_id) is the primary key. This also stops the same genre being assigned to a film twice.
+- **ON DELETE CASCADE** removes a film's screenings and genre links when the film is deleted, so no orphan rows remain. SQLite only enforces this when `PRAGMA foreign_keys = ON` is set.
+- **Dates are TEXT.** SQLite has no date type, so timestamps are stored as ISO 8601 text (for example 2025-10-03T19:30:00Z), which sorts correctly.
+- **genres.name is UNIQUE**, so a duplicate genre is rejected by the database as well as by the service.
+==> ./.gitlab-ci.yml <==
+image: maven:3.9-eclipse-temurin-25
+
+variables:
+  MAVEN_OPTS: "-Dmaven.repo.local=.m2/repository"
+
+cache:
+  paths:
+    - .m2/repository
+
+stages:
+  - verify
+
+lint_test_and_coverage:
+  stage: verify
+  script:
+    - mvn --batch-mode --no-transfer-progress checkstyle:check test jacoco:report
+    - awk -F"," 'NR>1 { instructions += $4 + $5; covered += $5 } END { if (instructions > 0) printf "Total Instruction Coverage: %.2f%%\n", 100*covered/instructions }' target/site/jacoco/jacoco.csv
+  coverage: '/Total Instruction Coverage: ([0-9.]+)%/'
+  artifacts:
+    when: always
+    paths:
+      - target/site/jacoco/
+      - target/checkstyle-result.xml
+    expire_in: 1 week
+
+==> ./migrations/001_create_films.sql <==
+CREATE TABLE IF NOT EXISTS films (
+    film_id     INTEGER PRIMARY KEY AUTOINCREMENT,
+    title       TEXT    NOT NULL,
+    year        INTEGER NOT NULL CHECK (year > 0),
+    description TEXT,
+    created_at  TEXT    NOT NULL
+);
+
+==> ./migrations/002_create_genres.sql <==
+CREATE TABLE IF NOT EXISTS genres (
+    genre_id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name     TEXT    NOT NULL UNIQUE
+);
+
+==> ./migrations/003_create_film_genres.sql <==
+CREATE TABLE IF NOT EXISTS film_genres (
+    film_id  INTEGER NOT NULL,
+    genre_id INTEGER NOT NULL,
+    PRIMARY KEY (film_id, genre_id),
+    FOREIGN KEY (film_id)  REFERENCES films(film_id)   ON DELETE CASCADE,
+    FOREIGN KEY (genre_id) REFERENCES genres(genre_id) ON DELETE CASCADE
+);
+
+==> ./migrations/004_create_screenings.sql <==
+CREATE TABLE IF NOT EXISTS screenings (
+    screening_id   INTEGER PRIMARY KEY AUTOINCREMENT,
+    film_id        INTEGER NOT NULL,
+    venue          TEXT    NOT NULL,
+    screening_time TEXT    NOT NULL,
+    FOREIGN KEY (film_id) REFERENCES films(film_id) ON DELETE CASCADE
+);
+
+==> ./migrations/005_add_runtime_minutes_to_films.sql <==
+ALTER TABLE films ADD COLUMN runtime_minutes INTEGER CHECK (runtime_minutes IS NULL OR runtime_minutes > 0);
+
+==> ./pom.xml <==
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://apache.org"
+         xmlns:xsi="http://w3.org"
+         xsi:schemaLocation="http://apache.org https://apache.org">
+    <modelVersion>4.0.0</modelVersion>
+    <groupId>tech.kood.marquee</groupId>
+    <artifactId>marquee</artifactId>
+    <version>2.0.0</version>
+    <name>Encore</name>
+
+    <properties>
+        <maven.compiler.source>25</maven.compiler.source>
+        <maven.compiler.target>25</maven.compiler.target>
+        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+    </properties>
+
+    <dependencies>
+        <dependency>
+            <groupId>org.xerial</groupId>
+            <artifactId>sqlite-jdbc</artifactId>
+            <version>3.45.1.0</version>
+        </dependency>
+        <dependency>
+            <groupId>com.google.code.gson</groupId>
+            <artifactId>gson</artifactId>
+            <version>2.11.0</version>
+        </dependency>
+        <dependency>
+            <groupId>org.freemarker</groupId>
+            <artifactId>freemarker</artifactId>
+            <version>2.3.33</version>
+        </dependency>
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <version>5.10.2</version>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <version>3.2.5</version>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-checkstyle-plugin</artifactId>
+                <version>3.6.0</version>
+                <dependencies>
+                    <dependency>
+                        <groupId>com.puppycrawl.tools</groupId>
+                        <artifactId>checkstyle</artifactId>
+                        <version>10.21.4</version>
+                    </dependency>
+                </dependencies>
+                <configuration>
+                    <configLocation>checkstyle.xml</configLocation>
+                    <consoleOutput>true</consoleOutput>
+                    <failsOnError>true</failsOnError>
+                </configuration>
+            </plugin>
+            <plugin>
+                <groupId>org.jacoco</groupId>
+                <artifactId>jacoco-maven-plugin</artifactId>
+                <version>0.8.16</version>
+                <executions>
+                    <execution>
+                        <goals>
+                            <goal>prepare-agent</goal>
+                        </goals>
+                    </execution>
+                    <execution>
+                        <id>report</id>
+                        <phase>test</phase>
+                        <goals>
+                            <goal>report</goal>
+                        </goals>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
+    </build>
+</project>
+
+==> ./README.md <==
+# Encore: Marquee Cinema Web Interface & REST API
+
+## Project Overview
+
+**Encore** is the continuation of **Final Cut** and **Marquee**. It adds a server-rendered HTML web interface on top of the existing Java REST API so cinema visitors can browse films, inspect film details and genres, and search upcoming screenings in a browser while keeping the JSON API intact on the same routes.
+
+## What Encore Adds
+
+- **Server-Rendered Web Interface:** Built with FreeMarker (`src/main/resources/templates/`) and styled with CSS (`/static/style.css`), served by the same `com.sun.net.httpserver.HttpServer` application.
+- **Content Negotiation (`Accept` Header):** Routes (`/films`, `/films/{id}`, `/screenings`) inspect the `Accept` header to serve either HTML or JSON from the same URL.
+- **Browser Search & Filtering:** Visitors can filter films by title, genre, or year and filter screenings by film, venue, or date.
+- **CI Linting & Test Coverage:** `.gitlab-ci.yml` runs Maven Checkstyle (`checkstyle:check`) and JaCoCo (`jacoco:report`) on every push.
+
+## Quick Start
+
+### 1. Run Linter, Tests, and Coverage Report
+```bash
+mvn clean checkstyle:check test jacoco:report
+```
+The JaCoCo HTML report is written to `target/site/jacoco/index.html`.
+
+### 2. Start the Encore Server
+```bash
+mvn compile exec:java "-Dexec.mainClass=tech.kood.marquee.Main"
+```
+
+### 3. Open the Web Interface & Default Content Type
+- **Web Interface:** Open `http://localhost:8080` (redirects to `/films`) or `http://localhost:8080/screenings`.
+- **Default Content Type:** `application/json` (returned whenever the `Accept` header is omitted or `*/*`).
+
+Compare HTML and JSON on the same route:
+```bash
+curl -H "Accept: application/json" http://localhost:8080/films
+curl -H "Accept: text/html" http://localhost:8080/films
+```
+
+## Configuration
+
+| Variable | Default | Description |
+|---|---|---|
+| `PORT` | `8080` | HTTP server port |
+| `MARQUEE_DB_PATH` | `data/marquee.db` | SQLite database file location |
+
+## Architecture & Trade-offs
+
+- **Content Negotiation:** Handled in `ContentNegotiation.resolveFormat(exchange)`. Supporting a third format (e.g., `text/csv`) only requires adding a format enum constant, matching the MIME type in `Accept`, and adding a rendering branch in the handlers without modifying services or repositories.
+- **Server-Side Rendering vs. SPA:** FreeMarker keeps the UI zero-JavaScript and reuses existing service methods directly, trading off full page reloads when applying filters or pagination.
+
+==> ./sql/schema.sql <==
+PRAGMA foreign_keys = ON;
+
+CREATE TABLE IF NOT EXISTS films (
+    film_id     INTEGER PRIMARY KEY AUTOINCREMENT,
+    title       TEXT    NOT NULL,
+    year        INTEGER NOT NULL CHECK (year > 0),
+    description TEXT,
+    created_at  TEXT    NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS genres (
+    genre_id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name     TEXT    NOT NULL UNIQUE
+);
+
+CREATE TABLE IF NOT EXISTS film_genres (
+    film_id  INTEGER NOT NULL,
+    genre_id INTEGER NOT NULL,
+    PRIMARY KEY (film_id, genre_id),
+    FOREIGN KEY (film_id)  REFERENCES films(film_id)   ON DELETE CASCADE,
+    FOREIGN KEY (genre_id) REFERENCES genres(genre_id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS screenings (
+    screening_id   INTEGER PRIMARY KEY AUTOINCREMENT,
+    film_id        INTEGER NOT NULL,
+    venue          TEXT    NOT NULL,
+    screening_time TEXT    NOT NULL,
+    FOREIGN KEY (film_id) REFERENCES films(film_id) ON DELETE CASCADE
+);
+
+==> ./sql/seed.sql <==
+INSERT OR IGNORE INTO genres (genre_id, name) VALUES
+(1, 'Sci-Fi'), (2, 'Action'), (3, 'Comedy'), (4, 'Drama'), (5, 'Documentary');
+
+INSERT OR IGNORE INTO films (film_id, title, year, description, created_at) VALUES
+(1, 'The Invisible Fight', 2023, 'A heavy metal fan in Soviet Estonia encounters kung fu monks.', '2025-09-15T10:30:00Z'),
+(2, '2001: A Space Odyssey', 1968, 'Humanity finds a mysterious monolith on the lunar surface.', '2025-09-15T10:31:00Z'),
+(3, 'Stalker', 1979, 'A guide leads two men through the Zone to find a room that grants wishes.', '2025-09-15T10:32:00Z'),
+(4, 'Autumn Ball', 2007, 'Six lonely residents in a Tallinn housing estate.', '2025-09-15T10:33:00Z'),
+(5, 'November', 2017, 'Estonian folklore winter tale of peasants and kratts.', '2025-09-15T10:34:00Z'),
+(6, 'Blade Runner', 1982, 'A blade runner must pursue and terminate four replicants.', '2025-09-15T10:35:00Z'),
+(7, 'Arrival', 2016, 'A linguist works with the military to communicate with alien lifeforms.', '2025-09-15T10:36:00Z'),
+(8, 'Dune', 2021, 'Paul Atreides travels to the most dangerous planet in the universe.', '2025-09-15T10:37:00Z'),
+(9, 'Parasite', 2019, 'Greed and class discrimination threaten a symbiotic relationship.', '2025-09-15T10:38:00Z'),
+(10, 'The Matrix', 1999, 'A hacker learns about the true nature of his reality.', '2025-09-15T10:39:00Z'),
+(11, 'Interstellar', 2014, 'Explorers travel through a wormhole in space.', '2025-09-15T10:40:00Z'),
+(12, 'Alien', 1979, 'The crew of a commercial spacecraft encounters a deadly lifeform.', '2025-09-15T10:41:00Z'),
+(13, 'Akira', 1988, 'A secret military project endangers Neo-Tokyo.', '2025-09-15T10:42:00Z'),
+(14, 'Spirited Away', 2001, 'A young girl enters a world ruled by gods and spirits.', '2025-09-15T10:43:00Z'),
+(15, 'Mad Max: Fury Road', 2015, 'In a post-apocalyptic wasteland, a woman rebels against a tyrant.', '2025-09-15T10:44:00Z'),
+(16, 'Solaris', 1972, 'A psychologist is sent to a station orbiting a distant planet.', '2025-09-15T10:45:00Z'),
+(17, 'Drive My Car', 2021, 'A renowned stage actor and director learns to cope with loss.', '2025-09-15T10:46:00Z'),
+(18, 'Portrait of a Lady on Fire', 2019, 'On an isolated island in Brittany, a female painter is obliged to paint a wedding portrait.', '2025-09-15T10:47:00Z'),
+(19, 'Tangerines', 2013, 'War in Georgia leaves two tangerine farmers caring for wounded soldiers.', '2025-09-15T10:48:00Z'),
+(20, 'Truth and Justice', 2019, 'A young man struggles to build a prosperous farm in 19th-century Estonia.', '2025-09-15T10:49:00Z'),
+(21, 'Smoke Sauna Sisterhood', 2023, 'Women gather in the darkness of a smoke sauna to share innermost thoughts.', '2025-09-15T10:50:00Z'),
+(22, 'Ex Machina', 2014, 'A young programmer is selected to participate in a ground-breaking experiment.', '2025-09-15T10:51:00Z');
+
+INSERT OR IGNORE INTO film_genres (film_id, genre_id) VALUES
+(1, 2), (1, 3), (2, 1), (3, 1), (3, 4), (4, 4), (5, 4), (6, 1), (7, 1), (8, 1),
+(9, 4), (10, 1), (10, 2), (11, 1), (12, 1), (13, 1), (13, 2), (15, 2), (21, 5), (22, 1);
+
+INSERT OR IGNORE INTO screenings (screening_id, film_id, venue, screening_time) VALUES
+(1, 1, 'Main Hall', '2025-10-03T19:30:00Z'),
+(2, 1, 'Studio B', '2025-10-05T21:00:00Z'),
+(3, 2, 'Main Hall', '2025-10-04T18:00:00Z'),
+(4, 3, 'Art House', '2025-10-06T20:00:00Z'),
+(5, 21, 'Rooftop Cinema', '2025-10-07T19:00:00Z');
+
+
+-- Extra screenings so /screenings has more than one page
+-- and the date, venue and film filters have varied data to work on.
+INSERT OR IGNORE INTO screenings (screening_id, film_id, venue, screening_time) VALUES
+(6, 4, 'Main Hall', '2025-10-10T19:00:00Z'),
+(7, 5, 'Art House', '2025-10-12T18:30:00Z'),
+(8, 6, 'Studio B', '2025-10-18T21:00:00Z'),
+(9, 7, 'Riverside Hall', '2025-10-25T17:00:00Z'),
+(10, 8, 'Main Hall', '2025-11-01T20:00:00Z'),
+(11, 9, 'Garden Theatre', '2025-11-08T19:30:00Z'),
+(12, 10, 'Studio B', '2025-11-15T22:00:00Z'),
+(13, 11, 'Rooftop Cinema', '2025-11-22T19:00:00Z'),
+(14, 12, 'Art House', '2025-12-05T21:00:00Z'),
+(15, 13, 'Main Hall', '2025-12-13T18:00:00Z'),
+(16, 14, 'Riverside Hall', '2025-12-20T16:00:00Z'),
+(17, 15, 'Garden Theatre', '2026-01-10T20:30:00Z'),
+(18, 16, 'Studio B', '2026-01-24T19:00:00Z'),
+(19, 17, 'Art House', '2026-02-07T18:00:00Z'),
+(20, 18, 'Rooftop Cinema', '2026-02-14T19:30:00Z'),
+(21, 19, 'Main Hall', '2026-02-28T20:00:00Z'),
+(22, 20, 'Riverside Hall', '2026-03-07T17:30:00Z'),
+(23, 22, 'Garden Theatre', '2026-03-21T21:00:00Z'),
+(24, 2, 'Studio B', '2026-03-28T19:00:00Z'),
+(25, 1, 'Main Hall', '2026-04-04T19:30:00Z');
+==> ./src/main/java/tech/kood/marquee/domain/Film.java <==
+package tech.kood.marquee.domain;
+
+import java.util.List;
+
+// A Film is a labelled box. Each label matches a key in the JSON
+// the brief shows, so the names are written in snake_case.
+public record Film(
+        long film_id,              // set by the database, never by the client
+        String title,              // required
+        int year,                  // must be a positive integer
+        String description,        // optional; left as null in list results so it is left out of the JSON
+        String created_at,         // set by the server when the film is created
+        List<Genre> genres) {}     // the genres this film belongs to
+==> ./src/main/java/tech/kood/marquee/domain/Genre.java <==
+package tech.kood.marquee.domain;
+
+public record Genre(long genre_id, String name) {}
+
+==> ./src/main/java/tech/kood/marquee/domain/PageResult.java <==
+
+==> ./src/main/java/tech/kood/marquee/domain/Screening.java <==
+package tech.kood.marquee.domain;
+
+public record Screening(
+        long screening_id,
+        long film_id,
+        String film_title,
+        String venue,
+        String screening_time) {}
+
+==> ./src/main/java/tech/kood/marquee/http/ContentNegotiation.java <==
+package tech.kood.marquee.http;
+
+import com.sun.net.httpserver.HttpExchange;
+import java.util.List;
+
+public final class ContentNegotiation {
+
+    public enum Format {
+        JSON,
+        HTML
+    }
+
+    private ContentNegotiation() {
+    }
+
+    public static Format resolveFormat(HttpExchange exchange) {
+        List<String> acceptHeaders = exchange.getRequestHeaders().get("Accept");
+        if (acceptHeaders == null || acceptHeaders.isEmpty()) {
+            return Format.JSON;
+        }
+        String joined = String.join(",", acceptHeaders).toLowerCase();
+        int htmlIndex = joined.indexOf("text/html");
+        int jsonIndex = joined.indexOf("application/json");
+
+        if (htmlIndex >= 0 && (jsonIndex < 0 || htmlIndex < jsonIndex)) {
+            return Format.HTML;
+        }
+        return Format.JSON;
+    }
+}
+
+==> ./src/main/java/tech/kood/marquee/http/FilmHandler.java <==
+package tech.kood.marquee.http;
+
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.sun.net.httpserver.HttpExchange;
+import tech.kood.marquee.domain.Film;
+import tech.kood.marquee.service.ApiException;
+import tech.kood.marquee.service.FilmService;
+import tech.kood.marquee.service.GenreService;
+import tech.kood.marquee.service.ScreeningService;
+
+import java.io.IOException;
+import java.sql.SQLException;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+public final class FilmHandler {
+    private final FilmService service;
+    private final GenreService genreService;
+    private final ScreeningService screeningService;
+    private final TemplateRenderer renderer;
+
+    public FilmHandler(FilmService service) {
+        this(service, null, null, null);
+    }
+
+    public FilmHandler(FilmService service, GenreService genreService,
+                       ScreeningService screeningService, TemplateRenderer renderer) {
+        this.service = service;
+        this.genreService = genreService;
+        this.screeningService = screeningService;
+        this.renderer = renderer;
+    }
+
+    public void handleCollection(HttpExchange ex) throws IOException, SQLException {
+        String method = ex.getRequestMethod();
+        if ("GET".equals(method)) {
+            Map<String, String> q = HttpUtil.parseQuery(ex.getRequestURI().getRawQuery());
+            int page = HttpUtil.parsePositiveInt(q.get("page"), 1, "page");
+            int perPage = HttpUtil.parsePositiveInt(q.get("per_page"), FilmService.DEFAULT_PER_PAGE, "per_page");
+            String yearRaw = q.get("year");
+            Integer year = (yearRaw == null || yearRaw.isBlank())
+                    ? null
+                    : HttpUtil.parsePositiveInt(yearRaw, 0, "year");
+            String genre = q.get("genre");
+            String title = q.get("title");
+            Map<String, Object> result = service.list(genre, year, title, page, perPage);
+
+            if (renderer != null && ContentNegotiation.resolveFormat(ex) == ContentNegotiation.Format.HTML) {
+                Map<String, Object> model = new LinkedHashMap<>(result);
+                model.put("genres", genreService != null ? genreService.list() : List.of());
+                model.put("selectedTitle", title != null ? title : "");
+                model.put("selectedGenre", genre != null ? genre : "");
+                model.put("selectedYear", year != null ? String.valueOf(year) : "");
+                renderer.render(ex, 200, "films.ftlh", model);
+                return;
+            }
+            HttpUtil.sendJson(ex, 200, result);
+        } else if ("POST".equals(method)) {
+            JsonObject body = HttpUtil.parseJsonObject(ex);
+            String title = getString(body, "title");
+            Integer year = getInteger(body, "year");
+            String description = getString(body, "description");
+            List<Long> genreIds = getLongList(body, "genre_ids");
+            Film created = service.create(title, year, description, genreIds);
+            HttpUtil.sendJson(ex, 201, created);
+        } else {
+            HttpUtil.sendError(ex, 405, "Method not allowed", List.of());
+        }
+    }
+
+    public void handleItem(HttpExchange ex, long id) throws IOException, SQLException {
+        String method = ex.getRequestMethod();
+        if ("GET".equals(method)) {
+            Film film = service.getById(id);
+            if (renderer != null && ContentNegotiation.resolveFormat(ex) == ContentNegotiation.Format.HTML) {
+                Object screenings = (screeningService != null)
+                        ? screeningService.list(id, null, null, 1, ScreeningService.MAX_PER_PAGE).get("screenings")
+                        : List.of();
+                Map<String, Object> model = new LinkedHashMap<>();
+                model.put("film", film);
+                model.put("screenings", screenings);
+                renderer.render(ex, 200, "film-detail.ftlh", model);
+                return;
+            }
+            HttpUtil.sendJson(ex, 200, film);
+        } else if ("PUT".equals(method)) {
+            JsonObject body = HttpUtil.parseJsonObject(ex);
+            String title = getString(body, "title");
+            Integer year = getInteger(body, "year");
+            String description = getString(body, "description");
+            HttpUtil.sendJson(ex, 200, service.update(id, title, year, description));
+        } else if ("DELETE".equals(method)) {
+            service.delete(id);
+            HttpUtil.sendNoContent(ex);
+        } else {
+            HttpUtil.sendError(ex, 405, "Method not allowed", List.of());
+        }
+    }
+
+    private static String getString(JsonObject obj, String key) {
+        JsonElement el = obj.get(key);
+        if (el == null || el.isJsonNull()) {
+            return null;
+        }
+        if (!el.isJsonPrimitive() || !el.getAsJsonPrimitive().isString()) {
+            throw ApiException.badRequest("Validation failed", List.of(key + " must be a string"));
+        }
+        return el.getAsString();
+    }
+
+    private static Integer getInteger(JsonObject obj, String key) {
+        JsonElement el = obj.get(key);
+        if (el == null || el.isJsonNull()) {
+            return null;
+        }
+        if (!el.isJsonPrimitive() || !el.getAsJsonPrimitive().isNumber()) {
+            throw ApiException.badRequest("Validation failed", List.of(key + " must be a positive integer"));
+        }
+        try {
+            return el.getAsBigDecimal().intValueExact();
+        } catch (ArithmeticException e) {
+            throw ApiException.badRequest("Validation failed", List.of(key + " must be a positive integer"));
+        }
+    }
+
+    public void handleFilmGenres(HttpExchange ex, long filmId) throws IOException, SQLException {
+        if ("POST".equals(ex.getRequestMethod())) {
+            JsonObject body = HttpUtil.parseJsonObject(ex);
+            Long genreId = getLong(body, "genre_id");
+            HttpUtil.sendJson(ex, 201, service.assignGenre(filmId, genreId));
+        } else {
+            HttpUtil.sendError(ex, 405, "Method not allowed", List.of());
+        }
+    }
+
+    public void handleFilmGenreItem(HttpExchange ex, long filmId, long genreId) throws IOException, SQLException {
+        if ("DELETE".equals(ex.getRequestMethod())) {
+            service.removeGenre(filmId, genreId);
+            HttpUtil.sendNoContent(ex);
+        } else {
+            HttpUtil.sendError(ex, 405, "Method not allowed", List.of());
+        }
+    }
+
+    private static List<Long> getLongList(JsonObject obj, String key) {
+        JsonElement el = obj.get(key);
+        if (el == null || el.isJsonNull()) {
+            return null;
+        }
+        if (!el.isJsonArray()) {
+            throw ApiException.badRequest("Validation failed",
+                    List.of(key + " must be an array of positive integers"));
+        }
+        List<Long> result = new ArrayList<>();
+        for (JsonElement item : el.getAsJsonArray()) {
+            if (!item.isJsonPrimitive() || !item.getAsJsonPrimitive().isNumber()) {
+                throw ApiException.badRequest("Validation failed",
+                        List.of(key + " must be an array of positive integers"));
+            }
+            try {
+                result.add(item.getAsBigDecimal().longValueExact());
+            } catch (ArithmeticException e) {
+                throw ApiException.badRequest("Validation failed",
+                        List.of(key + " must be an array of positive integers"));
+            }
+        }
+        return result;
+    }
+
+    private static Long getLong(JsonObject obj, String key) {
+        JsonElement el = obj.get(key);
+        if (el == null || el.isJsonNull()) {
+            return null;
+        }
+        if (!el.isJsonPrimitive() || !el.getAsJsonPrimitive().isNumber()) {
+            throw ApiException.badRequest("Validation failed", List.of(key + " must be a positive integer"));
+        }
+        try {
+            return el.getAsBigDecimal().longValueExact();
+        } catch (ArithmeticException e) {
+            throw ApiException.badRequest("Validation failed", List.of(key + " must be a positive integer"));
+        }
+    }
+}
+
+==> ./src/main/java/tech/kood/marquee/http/GenreHandler.java <==
+package tech.kood.marquee.http;
+
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.sun.net.httpserver.HttpExchange;
+import tech.kood.marquee.domain.Genre;
+import tech.kood.marquee.service.ApiException;
+import tech.kood.marquee.service.GenreService;
+
+import java.io.IOException;
+import java.sql.SQLException;
+import java.util.List;
+
+public final class GenreHandler {
+    private final GenreService service;
+
+    public GenreHandler(GenreService service) {
+        this.service = service;
+    }
+
+    public void handleCollection(HttpExchange ex) throws IOException, SQLException {
+        String method = ex.getRequestMethod();
+        if ("GET".equals(method)) {
+            HttpUtil.sendJson(ex, 200, service.list());
+        } else if ("POST".equals(method)) {
+            JsonObject body = HttpUtil.parseJsonObject(ex);
+            String name = getString(body, "name");
+            Genre created = service.create(name);
+            HttpUtil.sendJson(ex, 201, created);
+        } else {
+            HttpUtil.sendError(ex, 405, "Method not allowed", List.of());
+        }
+    }
+
+    public void handleItem(HttpExchange ex, long id) throws IOException, SQLException {
+        if ("DELETE".equals(ex.getRequestMethod())) {
+            service.delete(id);
+            HttpUtil.sendNoContent(ex);
+        } else {
+            HttpUtil.sendError(ex, 405, "Method not allowed", List.of());
+        }
+    }
+
+    private static String getString(JsonObject obj, String key) {
+        JsonElement el = obj.get(key);
+        if (el == null || el.isJsonNull()) {
+            return null;
+        }
+        if (!el.isJsonPrimitive() || !el.getAsJsonPrimitive().isString()) {
+            throw ApiException.badRequest("Validation failed", List.of(key + " must be a string"));
+        }
+        return el.getAsString();
+    }
+}
+
+==> ./src/main/java/tech/kood/marquee/http/HttpUtil.java <==
+package tech.kood.marquee.http;
+
+import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParseException;
+import com.sun.net.httpserver.HttpExchange;
+import tech.kood.marquee.service.ApiException;
+
+import java.io.IOException;
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+public final class HttpUtil {
+    public static final Gson GSON = new GsonBuilder().disableHtmlEscaping().create();
+
+    private HttpUtil() {}
+
+    public static JsonObject parseJsonObject(HttpExchange exchange) throws IOException {
+        String body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+        if (body.isBlank()) {
+            throw ApiException.badRequest("Request body is required", List.of("body must be valid JSON"));
+        }
+        try {
+            JsonObject obj = GSON.fromJson(body, JsonObject.class);
+            if (obj == null) {
+                throw ApiException.badRequest("Invalid JSON object", List.of("body must be a JSON object"));
+            }
+            return obj;
+        } catch (JsonParseException e) {
+            throw ApiException.badRequest("Malformed JSON", List.of(e.getMessage()));
+        }
+    }
+
+    public static void sendJson(HttpExchange exchange, int status, Object payload) throws IOException {
+        byte[] bytes = GSON.toJson(payload).getBytes(StandardCharsets.UTF_8);
+        exchange.getResponseHeaders().set("Content-Type", "application/json; charset=utf-8");
+        exchange.sendResponseHeaders(status, bytes.length);
+        exchange.getResponseBody().write(bytes);
+        exchange.close();
+    }
+
+    public static void sendNoContent(HttpExchange exchange) throws IOException {
+        exchange.sendResponseHeaders(204, -1);
+        exchange.close();
+    }
+
+    public static void sendError(HttpExchange exchange, int status, String message, List<String> details) throws IOException {
+        Map<String, Object> error = new LinkedHashMap<>();
+        error.put("code", status);
+        error.put("message", message);
+        if (details != null && !details.isEmpty()) {
+            error.put("details", details);
+        }
+        sendJson(exchange, status, Map.of("error", error));
+    }
+
+    public static Map<String, String> parseQuery(String rawQuery) {
+        Map<String, String> params = new LinkedHashMap<>();
+        if (rawQuery == null || rawQuery.isBlank()) {
+            return params;
+        }
+        for (String pair : rawQuery.split("&")) {
+            int eq = pair.indexOf('=');
+            if (eq > 0) {
+                String k = URLDecoder.decode(pair.substring(0, eq), StandardCharsets.UTF_8);
+                String v = URLDecoder.decode(pair.substring(eq + 1), StandardCharsets.UTF_8);
+                params.put(k, v);
+            }
+        }
+        return params;
+    }
+
+    public static int parsePositiveInt(String raw, int defaultVal, String fieldName) {
+        if (raw == null || raw.isBlank()) {
+            return defaultVal;
+        }
+        try {
+            int val = Integer.parseInt(raw.trim());
+            if (val <= 0) {
+                throw ApiException.badRequest("Validation failed", List.of(fieldName + " must be a positive integer"));
+            }
+            return val;
+        } catch (NumberFormatException e) {
+            throw ApiException.badRequest("Validation failed", List.of(fieldName + " must be a positive integer"));
+        }
+    }
+}
+
+==> ./src/main/java/tech/kood/marquee/http/LoggingHandler.java <==
+
+package tech.kood.marquee.http;
+
+import com.google.gson.JsonObject;
+import com.sun.net.httpserver.HttpExchange;
+import com.sun.net.httpserver.HttpHandler;
+
+import java.io.IOException;
+import java.io.PrintStream;
+import java.time.Instant;
+import java.util.Objects;
+
+public final class LoggingHandler implements HttpHandler {
+
+    private final HttpHandler delegate;
+    private final PrintStream output;
+
+    public LoggingHandler(HttpHandler delegate) {
+        this(delegate, System.out);
+    }
+
+    // Allows tests to capture log output without changing System.out.
+    public LoggingHandler(HttpHandler delegate, PrintStream output) {
+        this.delegate = Objects.requireNonNull(delegate, "delegate");
+        this.output = Objects.requireNonNull(output, "output");
+    }
+
+    @Override
+    public void handle(HttpExchange exchange) throws IOException {
+        long startTime = System.nanoTime();
+
+        try {
+            delegate.handle(exchange);
+        } finally {
+            long durationMs =
+                    (System.nanoTime() - startTime) / 1_000_000;
+
+            int status = exchange.getResponseCode();
+
+            if (status < 0) {
+                status = 500;
+            }
+
+            JsonObject logEntry = new JsonObject();
+            logEntry.addProperty("ts", Instant.now().toString());
+            logEntry.addProperty("method", exchange.getRequestMethod());
+            logEntry.addProperty("path", exchange.getRequestURI().getPath());
+            logEntry.addProperty("status", status);
+            logEntry.addProperty("duration_ms", durationMs);
+
+            output.println(logEntry.toString());
+        }
+    }
+}
+
+==> ./src/main/java/tech/kood/marquee/http/RouterHandler.java <==
+package tech.kood.marquee.http;
+
+import com.sun.net.httpserver.HttpExchange;
+import com.sun.net.httpserver.HttpHandler;
+import tech.kood.marquee.service.ApiException;
+
+import java.io.IOException;
+import java.util.List;
+import java.util.Map;
+import java.util.logging.Level;
+import java.util.logging.Logger;
+
+public final class RouterHandler implements HttpHandler {
+
+    private static final Logger LOGGER =
+            Logger.getLogger(RouterHandler.class.getName());
+
+    @FunctionalInterface
+    public interface ResourceHandler {
+
+        void handle(HttpExchange exchange, Long id) throws Exception;
+
+        default void handleFilmGenres(
+                HttpExchange exchange, long filmId) throws Exception {
+            throw new UnsupportedOperationException(
+                    "Film genre handler is not configured");
+        }
+
+        default void handleFilmGenreItem(
+                HttpExchange exchange,
+                long filmId,
+                long genreId) throws Exception {
+            throw new UnsupportedOperationException(
+                    "Film genre handler is not configured");
+        }
+    }
+
+    private final ResourceHandler filmHandler;
+    private final ResourceHandler genreHandler;
+    private final ResourceHandler screeningHandler;
+    private final TemplateRenderer renderer;
+
+    public RouterHandler(
+            ResourceHandler filmHandler,
+            ResourceHandler genreHandler,
+            ResourceHandler screeningHandler) {
+        this(filmHandler, genreHandler, screeningHandler, null);
+    }
+
+    public RouterHandler(
+            ResourceHandler filmHandler,
+            ResourceHandler genreHandler,
+            ResourceHandler screeningHandler,
+            TemplateRenderer renderer) {
+        this.filmHandler = filmHandler;
+        this.genreHandler = genreHandler;
+        this.screeningHandler = screeningHandler;
+        this.renderer = renderer;
+    }
+
+    @Override
+    public void handle(HttpExchange exchange) throws IOException {
+        try {
+            String path = exchange.getRequestURI().getPath();
+
+            if ("/".equals(path)) {
+                exchange.getResponseHeaders().set("Location", "/films");
+                exchange.sendResponseHeaders(302, -1);
+                exchange.close();
+                return;
+            }
+
+            if (path.startsWith("/static/")) {
+                StaticAssetHandler.handle(exchange, path);
+                return;
+            }
+
+            String[] parts = path.split("/", -1);
+
+            if (parts.length < 2
+                    || !parts[0].isEmpty()
+                    || parts[1].isBlank()) {
+                throw ApiException.notFound("Route not found");
+            }
+
+            if (parts[1].equals("films")
+                    && (parts.length == 4 || parts.length == 5)) {
+
+                if (!parts[3].equals("genres")
+                        || (parts.length == 5 && parts[4].isBlank())) {
+                    throw ApiException.notFound("Route not found");
+                }
+
+                if (filmHandler == null) {
+                    throw new IllegalStateException(
+                            "Film handler is not configured");
+                }
+
+                long filmId = parseId(parts[2]);
+
+                if (parts.length == 4) {
+                    filmHandler.handleFilmGenres(exchange, filmId);
+                } else {
+                    long genreId = parseId(parts[4]);
+
+                    filmHandler.handleFilmGenreItem(
+                            exchange, filmId, genreId);
+                }
+
+                return;
+            }
+
+            if (parts.length > 3
+                    || (parts.length == 3 && parts[2].isBlank())) {
+                throw ApiException.notFound("Route not found");
+            }
+
+            Long id = null;
+
+            if (parts.length == 3) {
+                id = parseId(parts[2]);
+            }
+
+            ResourceHandler handler = switch (parts[1]) {
+                case "films" -> filmHandler;
+                case "genres" -> genreHandler;
+                case "screenings" -> screeningHandler;
+                default -> throw ApiException.notFound("Route not found");
+            };
+
+            if (handler == null) {
+                throw new IllegalStateException(
+                        "Resource handler is not configured");
+            }
+
+            handler.handle(exchange, id);
+
+        } catch (ApiException e) {
+            if (renderer != null
+                    && ContentNegotiation.resolveFormat(exchange)
+                    == ContentNegotiation.Format.HTML) {
+                renderer.render(exchange, e.statusCode(), "error.ftlh",
+                        Map.of("code", e.statusCode(),
+                                "message", e.getMessage()));
+                return;
+            }
+            HttpUtil.sendError(
+                    exchange,
+                    e.statusCode(),
+                    e.getMessage(),
+                    e.details());
+
+        } catch (Exception e) {
+            LOGGER.log(
+                    Level.SEVERE,
+                    "Unexpected error while handling HTTP request",
+                    e);
+
+            if (renderer != null
+                    && ContentNegotiation.resolveFormat(exchange)
+                    == ContentNegotiation.Format.HTML) {
+                renderer.render(exchange, 500, "error.ftlh",
+                        Map.of("code", 500,
+                                "message", "Internal server error"));
+                return;
+            }
+            HttpUtil.sendError(
+                    exchange,
+                    500,
+                    "Internal server error",
+                    List.of());
+        }
+    }
+
+    private static long parseId(String value) {
+        try {
+            long id = Long.parseLong(value);
+
+            if (id <= 0) {
+                throw new NumberFormatException();
+            }
+
+            return id;
+
+        } catch (NumberFormatException e) {
+            throw ApiException.badRequest(
+                    "Invalid resource ID",
+                    List.of("ID must be a positive integer"));
+        }
+    }
+}
+
+==> ./src/main/java/tech/kood/marquee/http/ScreeningHandler.java <==
+package tech.kood.marquee.http;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.sun.net.httpserver.HttpExchange;
+import tech.kood.marquee.domain.Screening;
+import tech.kood.marquee.service.ApiException;
+import tech.kood.marquee.service.FilmService;
+import tech.kood.marquee.service.ScreeningService;
+import java.io.IOException;
+import java.sql.SQLException;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+public final class ScreeningHandler {
+private final ScreeningService service;
+private final FilmService filmService;
+private final TemplateRenderer renderer;
+public ScreeningHandler(ScreeningService service) {
+this(service, null, null);
+}
+public ScreeningHandler(ScreeningService service, FilmService filmService, TemplateRenderer renderer) {
+this.service = service;
+this.filmService = filmService;
+this.renderer = renderer;
+}
+public void handleCollection(HttpExchange ex) throws IOException, SQLException {
+String method = ex.getRequestMethod();
+if ("GET".equals(method)) {
+Map<String, String> q = HttpUtil.parseQuery(ex.getRequestURI().getRawQuery());
+int page = HttpUtil.parsePositiveInt(q.get("page"), 1, "page");
+int perPage = HttpUtil.parsePositiveInt(q.get("per_page"), ScreeningService.DEFAULT_PER_PAGE, "per_page");
+if (perPage > ScreeningService.MAX_PER_PAGE) {
+throw ApiException.badRequest("Validation failed",
+List.of("per_page must be between 1 and " + ScreeningService.MAX_PER_PAGE));
+}
+String filmRaw = q.get("film");
+Long filmId = (filmRaw != null && !filmRaw.isBlank())
+? (long) HttpUtil.parsePositiveInt(filmRaw, 0, "film")
+: null;
+String venue = q.get("venue");
+String date = q.get("date");
+Map<String, Object> result = service.list(filmId, venue, date, page, perPage);
+if (renderer != null && ContentNegotiation.resolveFormat(ex) == ContentNegotiation.Format.HTML) {
+Map<String, Object> model = new LinkedHashMap<>(result);
+Object allFilms = (filmService != null)
+? filmService.list(null, null, null, 1, FilmService.MAX_PER_PAGE).get("films")
+: List.of();
+model.put("films", allFilms);
+model.put("selectedFilm", filmId != null ? String.valueOf(filmId) : "");
+model.put("selectedVenue", venue != null ? venue : "");
+model.put("selectedDate", date != null ? date : "");
+renderer.render(ex, 200, "screenings.ftlh", model);
+return;
+}
+HttpUtil.sendJson(ex, 200, result);
+} else if ("POST".equals(method)) {
+JsonObject body = HttpUtil.parseJsonObject(ex);
+Long filmId = getLong(body, "film_id");
+String venue = getString(body, "venue");
+String time = getString(body, "screening_time");
+Screening created = service.create(filmId, venue, time);
+HttpUtil.sendJson(ex, 201, created);
+} else {
+HttpUtil.sendError(ex, 405, "Method not allowed", List.of());
+}
+}
+public void handleItem(HttpExchange ex, long id) throws IOException, SQLException {
+String method = ex.getRequestMethod();
+if ("GET".equals(method)) {
+HttpUtil.sendJson(ex, 200, service.getById(id));
+} else if ("PUT".equals(method)) {
+JsonObject body = HttpUtil.parseJsonObject(ex);
+Long filmId = getLong(body, "film_id");
+String venue = getString(body, "venue");
+String time = getString(body, "screening_time");
+HttpUtil.sendJson(ex, 200, service.update(id, filmId, venue, time));
+} else if ("DELETE".equals(method)) {
+service.delete(id);
+HttpUtil.sendNoContent(ex);
+} else {
+HttpUtil.sendError(ex, 405, "Method not allowed", List.of());
+}
+}
+private static String getString(JsonObject obj, String key) {
+JsonElement el = obj.get(key);
+if (el == null || el.isJsonNull()) {
+return null;
+}
+if (!el.isJsonPrimitive() || !el.getAsJsonPrimitive().isString()) {
+throw ApiException.badRequest("Validation failed", List.of(key + " must be a string"));
+}
+return el.getAsString();
+}
+private static Long getLong(JsonObject obj, String key) {
+JsonElement el = obj.get(key);
+if (el == null || el.isJsonNull()) {
+return null;
+}
+if (!el.isJsonPrimitive() || !el.getAsJsonPrimitive().isNumber()) {
+throw ApiException.badRequest("Validation failed", List.of(key + " must be a positive integer"));
+}
+try {
+return el.getAsBigDecimal().longValueExact();
+} catch (ArithmeticException | NumberFormatException e) {
+throw ApiException.badRequest("Validation failed", List.of(key + " must be a positive integer"));
+}
+}
+}
+
+==> ./src/main/java/tech/kood/marquee/http/StaticAssetHandler.java <==
+package tech.kood.marquee.http;
+
+import com.sun.net.httpserver.HttpExchange;
+import java.io.IOException;
+import java.io.InputStream;
+
+public final class StaticAssetHandler {
+
+    private StaticAssetHandler() {
+    }
+
+    public static void handle(HttpExchange exchange, String path) throws IOException {
+        if (!"GET".equals(exchange.getRequestMethod())) {
+            exchange.sendResponseHeaders(405, -1);
+            exchange.close();
+            return;
+        }
+        String resourcePath = path.startsWith("/") ? path.substring(1) : path;
+        if (resourcePath.contains("..")) {
+            exchange.sendResponseHeaders(400, -1);
+            exchange.close();
+            return;
+        }
+        try (InputStream in = StaticAssetHandler.class.getClassLoader().getResourceAsStream(resourcePath)) {
+            if (in == null) {
+                exchange.sendResponseHeaders(404, -1);
+                exchange.close();
+                return;
+            }
+            byte[] bytes = in.readAllBytes();
+            String contentType = resourcePath.endsWith(".css")
+                    ? "text/css; charset=utf-8"
+                    : "application/octet-stream";
+            exchange.getResponseHeaders().set("Content-Type", contentType);
+            exchange.sendResponseHeaders(200, bytes.length);
+            exchange.getResponseBody().write(bytes);
+            exchange.close();
+        }
+    }
+}
+
+==> ./src/main/java/tech/kood/marquee/http/TemplateRenderer.java <==
+package tech.kood.marquee.http;
+
+import com.sun.net.httpserver.HttpExchange;
+import freemarker.template.Configuration;
+import freemarker.template.Template;
+import freemarker.template.TemplateException;
+import freemarker.template.TemplateExceptionHandler;
+
+import java.io.IOException;
+import java.io.StringWriter;
+import java.nio.charset.StandardCharsets;
+import java.util.Map;
+
+public final class TemplateRenderer {
+
+    private final Configuration cfg;
+
+    public TemplateRenderer() {
+        cfg = new Configuration(Configuration.VERSION_2_3_33);
+        cfg.setClassLoaderForTemplateLoading(getClass().getClassLoader(), "templates");
+        cfg.setDefaultEncoding("UTF-8");
+        cfg.setOutputEncoding("UTF-8");
+        cfg.setURLEscapingCharset("UTF-8");
+        cfg.setTemplateExceptionHandler(TemplateExceptionHandler.RETHROW_HANDLER);
+        cfg.setLogTemplateExceptions(false);
+    }
+
+    public void render(HttpExchange exchange, int status, String templateName, Map<String, Object> model)
+            throws IOException {
+        try {
+            Template template = cfg.getTemplate(templateName);
+            StringWriter out = new StringWriter();
+            template.process(model, out);
+            byte[] bytes = out.toString().getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().set("Content-Type", "text/html; charset=utf-8");
+            exchange.sendResponseHeaders(status, bytes.length);
+            exchange.getResponseBody().write(bytes);
+            exchange.close();
+        } catch (TemplateException e) {
+            throw new IOException("Failed to render template: " + templateName, e);
+        }
+    }
+}
+
+==> ./src/main/java/tech/kood/marquee/infrastructure/Database.java <==
+package tech.kood.marquee.infrastructure;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.SQLException;
+import java.sql.Statement;
+
+public final class Database {
+    private final String jdbcUrl;
+
+    public Database(String dbPath) {
+        Path path = Path.of(dbPath);
+        if (path.getParent() != null) {
+            try {
+                Files.createDirectories(path.getParent());
+            } catch (IOException e) {
+                throw new RuntimeException("Failed to create database directory", e);
+            }
+        }
+        this.jdbcUrl = "jdbc:sqlite:" + dbPath;
+    }
+
+    public Connection getConnection() throws SQLException {
+        Connection conn = DriverManager.getConnection(jdbcUrl);
+        try (Statement stmt = conn.createStatement()) {
+            stmt.execute("PRAGMA foreign_keys = ON;");
+        }
+        return conn;
+    }
+    // A job that needs one shared connection. The helper below hands it in.
+    @FunctionalInterface
+    public interface TransactionWork<T> {
+        T run(Connection conn) throws SQLException;
+    }
+
+    // Runs all the steps in "work" on ONE connection as ONE transaction.
+    // Everything succeeds together (commit) or nothing does (rollback).
+    public <T> T inTransaction(TransactionWork<T> work) throws SQLException {
+        try (Connection conn = getConnection()) {
+            // Turn off auto-save, so nothing is permanent until we say commit
+            conn.setAutoCommit(false);
+            try {
+                T result = work.run(conn); // run the steps
+                conn.commit();             // all steps worked: make them permanent
+                return result;
+            } catch (SQLException | RuntimeException e) {
+                conn.rollback();           // something failed: undo everything
+                throw e;                   // pass the error on, so the caller still sees it
+            }
+        }
+    }
+
+    public void initialize(Path schemaOrMigrationsPath) throws SQLException, IOException {
+        if (Files.isDirectory(schemaOrMigrationsPath)) {
+            new MigrationRunner(this).migrate(schemaOrMigrationsPath);
+            return;
+        }
+        String sql = Files.readString(schemaOrMigrationsPath, StandardCharsets.UTF_8);
+        try (Connection conn = getConnection(); Statement stmt = conn.createStatement()) {
+            for (String statement : sql.split(";")) {
+                String trimmed = statement.trim();
+                if (!trimmed.isEmpty()) {
+                    stmt.execute(trimmed);
+                }
+            }
+        }
+    }
+}
+
+==> ./src/main/java/tech/kood/marquee/infrastructure/JsonCodec.java <==
+
+==> ./src/main/java/tech/kood/marquee/infrastructure/MigrationRunner.java <==
+package tech.kood.marquee.infrastructure;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Statement;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.stream.Stream;
+
+public final class MigrationRunner {
+    private final Database database;
+
+    public MigrationRunner(Database database) {
+        this.database = database;
+    }
+
+    public List<String> migrate(Path migrationsDir) throws SQLException, IOException {
+        if (!Files.isDirectory(migrationsDir)) {
+            throw new IOException("Migrations directory not found: " + migrationsDir);
+        }
+
+        List<Path> migrationFiles;
+        try (Stream<Path> stream = Files.list(migrationsDir)) {
+            migrationFiles = stream
+                    .filter(Files::isRegularFile)
+                    .filter(p -> p.getFileName().toString().endsWith(".sql"))
+                    .sorted(Comparator.comparing(p -> p.getFileName().toString()))
+                    .toList();
+        }
+
+        List<String> newlyApplied = new ArrayList<>();
+
+        try (Connection conn = database.getConnection()) {
+            ensureTrackingTable(conn);
+            Set<String> alreadyApplied = loadAppliedVersions(conn);
+
+            for (Path file : migrationFiles) {
+                String filename = file.getFileName().toString();
+                if (alreadyApplied.contains(filename)) {
+                    continue;
+                }
+
+                String sql = Files.readString(file, StandardCharsets.UTF_8);
+                conn.setAutoCommit(false);
+                try {
+                    try (Statement stmt = conn.createStatement()) {
+                        for (String rawStatement : sql.split(";")) {
+                            String trimmed = rawStatement.trim();
+                            if (!trimmed.isEmpty()) {
+                                stmt.execute(trimmed);
+                            }
+                        }
+                    }
+                    recordApplied(conn, filename);
+                    conn.commit();
+                    newlyApplied.add(filename);
+                } catch (SQLException | RuntimeException e) {
+                    conn.rollback();
+                    throw e;
+                } finally {
+                    conn.setAutoCommit(true);
+                }
+            }
+        }
+
+        return newlyApplied;
+    }
+
+    private static void ensureTrackingTable(Connection conn) throws SQLException {
+        try (Statement stmt = conn.createStatement()) {
+            stmt.execute("""
+                    CREATE TABLE IF NOT EXISTS schema_migrations (
+                        version    TEXT PRIMARY KEY,
+                        applied_at TEXT NOT NULL
+                    )
+                    """);
+        }
+    }
+
+    private static Set<String> loadAppliedVersions(Connection conn) throws SQLException {
+        Set<String> applied = new HashSet<>();
+        try (Statement stmt = conn.createStatement();
+             ResultSet rs = stmt.executeQuery("SELECT version FROM schema_migrations")) {
+            while (rs.next()) {
+                applied.add(rs.getString("version"));
+            }
+        }
+        return applied;
+    }
+
+    private static void recordApplied(Connection conn, String version) throws SQLException {
+        String appliedAt = Instant.now().truncatedTo(ChronoUnit.SECONDS).toString();
+        try (PreparedStatement ps = conn.prepareStatement(
+                "INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?)")) {
+            ps.setString(1, version);
+            ps.setString(2, appliedAt);
+            ps.executeUpdate();
+        }
+    }
+}
+
+==> ./src/main/java/tech/kood/marquee/Main.java <==
+package tech.kood.marquee;
+import com.sun.net.httpserver.HttpServer;
+import tech.kood.marquee.http.FilmHandler;
+import tech.kood.marquee.http.GenreHandler;
+import tech.kood.marquee.http.LoggingHandler;
+import tech.kood.marquee.http.RouterHandler;
+import tech.kood.marquee.http.ScreeningHandler;
+import tech.kood.marquee.http.TemplateRenderer;
+import tech.kood.marquee.infrastructure.Database;
+import tech.kood.marquee.repository.FilmRepository;
+import tech.kood.marquee.repository.GenreRepository;
+import tech.kood.marquee.repository.ScreeningRepository;
+import tech.kood.marquee.service.FilmService;
+import tech.kood.marquee.service.GenreService;
+import tech.kood.marquee.service.ScreeningService;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.sql.Connection;
+import java.sql.SQLException;
+import java.sql.Statement;
+public final class Main {
+private static final int DEFAULT_PORT = 8080;
+private static final String DEFAULT_DATABASE_PATH = "data/marquee.db";
+private Main() {
+}
+public static void main(String[] args) throws Exception {
+int port = Integer.parseInt(
+System.getenv().getOrDefault(
+"PORT", String.valueOf(DEFAULT_PORT)));
+String databasePath = System.getenv().getOrDefault(
+"MARQUEE_DB_PATH", DEFAULT_DATABASE_PATH);
+Database database = new Database(databasePath);
+database.initialize(Path.of("migrations"));
+initializeSeedData(database);
+FilmRepository filmRepository = new FilmRepository(database);
+GenreRepository genreRepository = new GenreRepository(database);
+ScreeningRepository screeningRepository =
+new ScreeningRepository(database);
+FilmService filmService = new FilmService(filmRepository);
+GenreService genreService = new GenreService(genreRepository);
+ScreeningService screeningService =
+new ScreeningService(screeningRepository);
+TemplateRenderer templateRenderer = new TemplateRenderer();
+FilmHandler filmHandler = new FilmHandler(
+filmService, genreService, screeningService, templateRenderer);
+GenreHandler genreHandler = new GenreHandler(genreService);
+ScreeningHandler screeningHandler = new ScreeningHandler(
+screeningService, filmService, templateRenderer);
+RouterHandler router = new RouterHandler(
+new RouterHandler.ResourceHandler() {
+@Override
+public void handle(
+com.sun.net.httpserver.HttpExchange exchange,
+Long id) throws Exception {
+if (id == null) {
+filmHandler.handleCollection(exchange);
+} else {
+filmHandler.handleItem(exchange, id);
+}
+}
+@Override
+public void handleFilmGenres(
+com.sun.net.httpserver.HttpExchange exchange,
+long filmId) throws Exception {
+filmHandler.handleFilmGenres(exchange, filmId);
+}
+@Override
+public void handleFilmGenreItem(
+com.sun.net.httpserver.HttpExchange exchange,
+long filmId,
+long genreId) throws Exception {
+filmHandler.handleFilmGenreItem(
+exchange, filmId, genreId);
+}
+},
+(exchange, id) -> {
+if (id == null) {
+genreHandler.handleCollection(exchange);
+} else {
+genreHandler.handleItem(exchange, id);
+}
+},
+(exchange, id) -> {
+if (id == null) {
+screeningHandler.handleCollection(exchange);
+} else {
+screeningHandler.handleItem(exchange, id);
+}
+},
+templateRenderer
+);
+HttpServer server = HttpServer.create(
+new InetSocketAddress(port), 0);
+server.createContext("/", new LoggingHandler(router));
+server.start();
+System.out.println("Encore server started on port " + port);
+System.out.println("Database: " + databasePath);
+System.out.println("Web interface: http://localhost:" + port + "/films");
+System.out.println("API base URL: http://localhost:" + port);
+}
+private static void initializeSeedData(Database database)
+throws SQLException, java.io.IOException {
+Path seedFile = Path.of("sql/seed.sql");
+if (!Files.exists(seedFile)) {
+System.out.println(
+"Seed file not found. Skipping seed data.");
+return;
+}
+String sql = Files.readString(
+seedFile, StandardCharsets.UTF_8);
+try (Connection connection = database.getConnection();
+Statement statement = connection.createStatement()) {
+for (String query : sql.split(";")) {
+String trimmed = query.trim();
+if (!trimmed.isEmpty()) {
+statement.execute(trimmed);
+}
+}
+}
+System.out.println("Database seed data initialized.");
+}
+}
+
+==> ./src/main/java/tech/kood/marquee/repository/FilmRepository.java <==
+package tech.kood.marquee.repository;
+
+import tech.kood.marquee.domain.Film;
+import tech.kood.marquee.domain.Genre;
+import tech.kood.marquee.infrastructure.Database;
+
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Statement;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+
+public final class FilmRepository {
+    private final Database db;
+
+    // The database "door" is handed in when this class is created
+    public FilmRepository(Database db) {
+        this.db = db;
+    }
+
+    // Trip one: fetch the film's own card.
+    // Returns Optional.empty() when no film has this id.
+    public Optional<Film> findById(long id) throws SQLException {
+        String sql = "SELECT film_id, title, year, description, created_at FROM films WHERE film_id = ?";
+        try (Connection conn = db.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setLong(1, id); // fill the ? slot with the id we were asked for
+            try (ResultSet rs = ps.executeQuery()) {
+                if (!rs.next()) {
+                    return Optional.empty(); // nothing found
+                }
+                // Trip two: fetch the genres that belong to this film
+                List<Genre> genres = findGenresForFilm(conn, id);
+                return Optional.of(new Film(
+                        rs.getLong("film_id"),
+                        rs.getString("title"),
+                        rs.getInt("year"),
+                        rs.getString("description"),
+                        rs.getString("created_at"),
+                        genres));
+            }
+        }
+    }
+
+    // Trip two: look up the genres linked to one film.
+    // The JOIN follows the notes in film_genres over to the genre cards.
+    // It reuses the connection from trip one, so no new connection is opened.
+    private List<Genre> findGenresForFilm(Connection conn, long filmId) throws SQLException {
+        String sql = "SELECT g.genre_id, g.name FROM genres g "
+                + "JOIN film_genres fg ON g.genre_id = fg.genre_id "
+                + "WHERE fg.film_id = ? ORDER BY g.genre_id ASC";
+        List<Genre> genres = new ArrayList<>();
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setLong(1, filmId);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    genres.add(new Genre(rs.getLong("genre_id"), rs.getString("name")));
+                }
+            }
+        }
+        return genres;
+    }
+
+    // Adds a new film card and returns the finished film.
+    // created_at is passed in by the service, not made up here.
+    public Film create(String title, int year, String description, String createdAt) throws SQLException {
+        String sql = "INSERT INTO films (title, year, description, created_at) VALUES (?, ?, ?, ?)";
+        long newId;
+        try (Connection conn = db.getConnection();
+             // RETURN_GENERATED_KEYS lets us ask which number the database gave the card
+             PreparedStatement ps = conn.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
+            ps.setString(1, title);
+            ps.setInt(2, year);
+            ps.setString(3, description); // can be null, since description is optional
+            ps.setString(4, createdAt);
+            ps.executeUpdate();
+            try (ResultSet keys = ps.getGeneratedKeys()) {
+                keys.next();
+                newId = keys.getLong(1);
+            }
+        }
+        // Read the finished card back, so the answer is complete (genres is an empty list)
+        return findById(newId).orElseThrow();
+    }
+
+    // Adds a film AND links all its genres as ONE transaction.
+    // If any step fails (for example a genre that does not exist),
+    // everything is undone and no film is left behind.
+    public Film createWithGenres(String title, int year, String description,
+                                 String createdAt, List<Long> genreIds) throws SQLException {
+        long newId = db.inTransaction(conn -> {
+            long id;
+            // Step 1: add the film itself
+            try (PreparedStatement ps = conn.prepareStatement(
+                    "INSERT INTO films (title, year, description, created_at) VALUES (?, ?, ?, ?)",
+                    Statement.RETURN_GENERATED_KEYS)) {
+                ps.setString(1, title);
+                ps.setInt(2, year);
+                ps.setString(3, description); // can be null
+                ps.setString(4, createdAt);
+                ps.executeUpdate();
+                try (ResultSet keys = ps.getGeneratedKeys()) {
+                    keys.next();
+                    id = keys.getLong(1);
+                }
+            }
+            // Step 2: link each genre to the new film
+            for (Long genreId : genreIds) {
+                try (PreparedStatement ps = conn.prepareStatement(
+                        "INSERT INTO film_genres (film_id, genre_id) VALUES (?, ?)")) {
+                    ps.setLong(1, id);
+                    ps.setLong(2, genreId);
+                    ps.executeUpdate();
+                }
+            }
+            return id;
+        });
+        // The transaction is finished and saved, so now read the full film back
+        return findById(newId).orElseThrow();
+    }
+    // Deletes one film and everything that belongs to it, as ONE transaction.
+    // If any step fails, all steps are undone and the film stays exactly as it was.
+    // Returns true if a film was deleted, false if the id did not exist.
+    public boolean deleteById(long id) throws SQLException {
+        return db.inTransaction(conn -> {
+            // Step 1: remove the film's genre links
+            try (PreparedStatement ps = conn.prepareStatement(
+                    "DELETE FROM film_genres WHERE film_id = ?")) {
+                ps.setLong(1, id);
+                ps.executeUpdate();
+            }
+            // Step 2: remove the film's screenings
+            try (PreparedStatement ps = conn.prepareStatement(
+                    "DELETE FROM screenings WHERE film_id = ?")) {
+                ps.setLong(1, id);
+                ps.executeUpdate();
+            }
+            // Step 3: remove the film itself
+            try (PreparedStatement ps = conn.prepareStatement(
+                    "DELETE FROM films WHERE film_id = ?")) {
+                ps.setLong(1, id);
+                return ps.executeUpdate() > 0; // 0 rows means no such film
+            }
+        });
+    }
+
+    // Changes the title, year and description of an existing film.
+    // The id and created_at stay as they were.
+    // Returns the updated film, or Optional.empty() if no film has this id.
+    public Optional<Film> update(long id, String title, int year, String description) throws SQLException {
+        String sql = "UPDATE films SET title = ?, year = ?, description = ? WHERE film_id = ?";
+        try (Connection conn = db.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, title);
+            ps.setInt(2, year);
+            ps.setString(3, description); // can be null, since description is optional
+            ps.setLong(4, id);
+            if (ps.executeUpdate() == 0) {
+                return Optional.empty(); // no film had this id
+            }
+        }
+        // Read the updated card back so the answer includes its genres
+        return findById(id);
+    }
+
+    // Builds the WHERE part from only the filters the caller supplied.
+    // Used by both the count and the list, so the two always agree.
+    private void appendFilters(StringBuilder sql, List<Object> params,
+                               String genre, Integer year, String title) {
+        List<String> clauses = new ArrayList<>();
+        if (genre != null && !genre.isBlank()) {
+            // The doorman check: is there a film_genres note linking this film
+            // to a genre with this name? (ignoring upper/lower case)
+            clauses.add("EXISTS (SELECT 1 FROM film_genres fg "
+                    + "JOIN genres g ON g.genre_id = fg.genre_id "
+                    + "WHERE fg.film_id = f.film_id AND LOWER(g.name) = LOWER(?))");
+            params.add(genre.trim());
+        }
+        if (year != null) {
+            clauses.add("f.year = ?");
+            params.add(year);
+        }
+        if (title != null && !title.isBlank()) {
+            // The % signs mean "anything before or after", so "dune" finds "Dune"
+            clauses.add("LOWER(f.title) LIKE LOWER(?)");
+            params.add("%" + title.trim() + "%");
+        }
+        if (!clauses.isEmpty()) {
+            sql.append("WHERE ").append(String.join(" AND ", clauses));
+        }
+    }
+
+    // Fills the ? slots in order. Values go in the slots, never into the SQL text.
+    private void bind(PreparedStatement ps, List<Object> params) throws SQLException {
+        for (int i = 0; i < params.size(); i++) {
+            ps.setObject(i + 1, params.get(i));
+        }
+    }
+
+    // How many films match these filters? (becomes "total" in the response)
+    public long countFiltered(String genre, Integer year, String title) throws SQLException {
+        StringBuilder sql = new StringBuilder("SELECT COUNT(*) FROM films f ");
+        List<Object> params = new ArrayList<>();
+        appendFilters(sql, params, genre, year, title);
+        try (Connection conn = db.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql.toString())) {
+            bind(ps, params);
+            try (ResultSet rs = ps.executeQuery()) {
+                rs.next();
+                return rs.getLong(1);
+            }
+        }
+    }
+
+    // Returns one page of films that match the filters.
+    // Descriptions are left out (null) in list results, as the brief requires.
+    public List<Film> findFiltered(String genre, Integer year, String title,
+                                   int page, int perPage) throws SQLException {
+        StringBuilder sql = new StringBuilder(
+                "SELECT f.film_id, f.title, f.year, f.created_at FROM films f ");
+        List<Object> params = new ArrayList<>();
+        appendFilters(sql, params, genre, year, title);
+        // Sort by id so pages never overlap; LIMIT = page size, OFFSET = how many to skip
+        sql.append(" ORDER BY f.film_id ASC LIMIT ? OFFSET ?");
+        params.add(perPage);
+        params.add((long) (page - 1) * perPage); // (long) stops a huge page from overflowing
+
+        List<Film> films = new ArrayList<>();
+        try (Connection conn = db.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql.toString())) {
+            bind(ps, params);
+            // First, read the whole page of films (genres are added in the next loop)
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    films.add(new Film(
+                            rs.getLong("film_id"),
+                            rs.getString("title"),
+                            rs.getInt("year"),
+                            null, // no description in list results
+                            rs.getString("created_at"),
+                            List.of()));
+                }
+            }
+            // Then, give every film its genres
+            List<Film> result = new ArrayList<>();
+            for (Film f : films) {
+                result.add(new Film(f.film_id(), f.title(), f.year(), null,
+                        f.created_at(), findGenresForFilm(conn, f.film_id())));
+            }
+            return result;
+        }
+    }
+
+    // Yes/no question 1: is there a film with this id?
+    public boolean filmExists(long filmId) throws SQLException {
+        return exists("SELECT 1 FROM films WHERE film_id = ?", filmId);
+    }
+
+    // Yes/no question 2: is there a genre with this id?
+    public boolean genreExists(long genreId) throws SQLException {
+        return exists("SELECT 1 FROM genres WHERE genre_id = ?", genreId);
+    }
+
+    // Yes/no question 3: does this film already have this genre?
+    public boolean hasGenre(long filmId, long genreId) throws SQLException {
+        String sql = "SELECT 1 FROM film_genres WHERE film_id = ? AND genre_id = ?";
+        try (Connection conn = db.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setLong(1, filmId);
+            ps.setLong(2, genreId);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next();
+            }
+        }
+    }
+
+    // Writes the note "this film has this genre".
+    public void assignGenre(long filmId, long genreId) throws SQLException {
+        String sql = "INSERT INTO film_genres (film_id, genre_id) VALUES (?, ?)";
+        try (Connection conn = db.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setLong(1, filmId);
+            ps.setLong(2, genreId);
+            ps.executeUpdate();
+        }
+    }
+
+    // Throws the note away. Returns true if a note was removed,
+    // false if the film did not have that genre.
+    public boolean removeGenre(long filmId, long genreId) throws SQLException {
+        String sql = "DELETE FROM film_genres WHERE film_id = ? AND genre_id = ?";
+        try (Connection conn = db.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setLong(1, filmId);
+            ps.setLong(2, genreId);
+            return ps.executeUpdate() > 0;
+        }
+    }
+
+    // Small helper shared by the two "does it exist" questions above.
+    private boolean exists(String sql, long id) throws SQLException {
+        try (Connection conn = db.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setLong(1, id);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next();
+            }
+        }
+    }
+}
+==> ./src/main/java/tech/kood/marquee/repository/GenreRepository.java <==
+package tech.kood.marquee.repository;
+
+import tech.kood.marquee.domain.Genre;
+import tech.kood.marquee.infrastructure.Database;
+
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Statement;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+
+public final class GenreRepository {
+    private final Database db;
+
+    public GenreRepository(Database db) {
+        this.db = db;
+    }
+
+    public boolean existsByNameIgnoreCase(String name) throws SQLException {
+        try (Connection conn = db.getConnection();
+             PreparedStatement ps = conn.prepareStatement("SELECT 1 FROM genres WHERE LOWER(name) = LOWER(?)")) {
+            ps.setString(1, name);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next();
+            }
+        }
+    }
+
+    public Genre create(String name) throws SQLException {
+        try (Connection conn = db.getConnection();
+             PreparedStatement ps = conn.prepareStatement(
+                     "INSERT INTO genres (name) VALUES (?)", Statement.RETURN_GENERATED_KEYS)) {
+            ps.setString(1, name);
+            ps.executeUpdate();
+            try (ResultSet keys = ps.getGeneratedKeys()) {
+                keys.next();
+                return new Genre(keys.getLong(1), name);
+            }
+        }
+    }
+
+    public List<Genre> findAll() throws SQLException {
+        List<Genre> list = new ArrayList<>();
+        try (Connection conn = db.getConnection();
+             PreparedStatement ps = conn.prepareStatement("SELECT genre_id, name FROM genres ORDER BY genre_id ASC");
+             ResultSet rs = ps.executeQuery()) {
+            while (rs.next()) {
+                list.add(new Genre(rs.getLong("genre_id"), rs.getString("name")));
+            }
+        }
+        return list;
+    }
+
+    public Optional<Genre> findById(long id) throws SQLException {
+        try (Connection conn = db.getConnection();
+             PreparedStatement ps = conn.prepareStatement("SELECT genre_id, name FROM genres WHERE genre_id = ?")) {
+            ps.setLong(1, id);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next()
+                        ? Optional.of(new Genre(rs.getLong("genre_id"), rs.getString("name")))
+                        : Optional.empty();
+            }
+        }
+    }
+
+    // Deletes one genre and its links to films, as ONE transaction.
+    // If any step fails, both steps are undone.
+    // Returns true if a genre was deleted, false if the id did not exist.
+    public boolean deleteById(long id) throws SQLException {
+        return db.inTransaction(conn -> {
+            // Step 1: remove the links between this genre and its films
+            try (PreparedStatement ps = conn.prepareStatement(
+                    "DELETE FROM film_genres WHERE genre_id = ?")) {
+                ps.setLong(1, id);
+                ps.executeUpdate();
+            }
+            // Step 2: remove the genre itself
+            try (PreparedStatement ps = conn.prepareStatement(
+                    "DELETE FROM genres WHERE genre_id = ?")) {
+                ps.setLong(1, id);
+                return ps.executeUpdate() > 0; // 0 rows means no such genre
+            }
+        });
+    }
+}
+
+==> ./src/main/java/tech/kood/marquee/repository/ScreeningRepository.java <==
+package tech.kood.marquee.repository;
+
+import tech.kood.marquee.domain.Screening;
+import tech.kood.marquee.infrastructure.Database;
+
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Statement;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+
+public final class ScreeningRepository {
+    private final Database db;
+
+    public ScreeningRepository(Database db) {
+        this.db = db;
+    }
+
+    public boolean filmExists(long filmId) throws SQLException {
+        try (Connection conn = db.getConnection();
+             PreparedStatement ps = conn.prepareStatement("SELECT 1 FROM films WHERE film_id = ?")) {
+            ps.setLong(1, filmId);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next();
+            }
+        }
+    }
+
+    public Screening create(long filmId, String venue, String screeningTime) throws SQLException {
+        long id;
+        try (Connection conn = db.getConnection();
+             PreparedStatement ps = conn.prepareStatement(
+                     "INSERT INTO screenings (film_id, venue, screening_time) VALUES (?, ?, ?)",
+                     Statement.RETURN_GENERATED_KEYS)) {
+            ps.setLong(1, filmId);
+            ps.setString(2, venue);
+            ps.setString(3, screeningTime);
+            ps.executeUpdate();
+            try (ResultSet keys = ps.getGeneratedKeys()) {
+                keys.next();
+                id = keys.getLong(1);
+            }
+        }
+        return findById(id).orElseThrow();
+    }
+
+    public Optional<Screening> findById(long id) throws SQLException {
+        String sql = "SELECT s.screening_id, s.film_id, f.title AS film_title, s.venue, s.screening_time " +
+                     "FROM screenings s JOIN films f ON s.film_id = f.film_id WHERE s.screening_id = ?";
+        try (Connection conn = db.getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setLong(1, id);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? Optional.of(mapRow(rs)) : Optional.empty();
+            }
+        }
+    }
+
+    public long countFiltered(Long filmId, String venue, String date) throws SQLException {
+        StringBuilder sql = new StringBuilder("SELECT COUNT(*) FROM screenings s ");
+        List<Object> params = new ArrayList<>();
+        appendFilters(sql, params, filmId, venue, date);
+        try (Connection conn = db.getConnection(); PreparedStatement ps = conn.prepareStatement(sql.toString())) {
+            bind(ps, params);
+            try (ResultSet rs = ps.executeQuery()) {
+                rs.next();
+                return rs.getLong(1);
+            }
+        }
+    }
+
+    public List<Screening> findFiltered(Long filmId, String venue, String date, int page, int perPage) throws SQLException {
+        StringBuilder sql = new StringBuilder(
+                "SELECT s.screening_id, s.film_id, f.title AS film_title, s.venue, s.screening_time " +
+                "FROM screenings s JOIN films f ON s.film_id = f.film_id ");
+        List<Object> params = new ArrayList<>();
+        appendFilters(sql, params, filmId, venue, date);
+        sql.append(" ORDER BY s.screening_id ASC LIMIT ? OFFSET ?");
+        params.add(perPage);
+        params.add((long) (page - 1) * perPage);
+
+        List<Screening> list = new ArrayList<>();
+        try (Connection conn = db.getConnection(); PreparedStatement ps = conn.prepareStatement(sql.toString())) {
+            bind(ps, params);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    list.add(mapRow(rs));
+                }
+            }
+        }
+        return list;
+    }
+
+    public Optional<Screening> update(long id, long filmId, String venue, String screeningTime) throws SQLException {
+        try (Connection conn = db.getConnection();
+             PreparedStatement ps = conn.prepareStatement(
+                     "UPDATE screenings SET film_id = ?, venue = ?, screening_time = ? WHERE screening_id = ?")) {
+            ps.setLong(1, filmId);
+            ps.setString(2, venue);
+            ps.setString(3, screeningTime);
+            ps.setLong(4, id);
+            if (ps.executeUpdate() == 0) {
+                return Optional.empty();
+            }
+        }
+        return findById(id);
+    }
+
+    public boolean deleteById(long id) throws SQLException {
+        try (Connection conn = db.getConnection();
+             PreparedStatement ps = conn.prepareStatement("DELETE FROM screenings WHERE screening_id = ?")) {
+            ps.setLong(1, id);
+            return ps.executeUpdate() > 0;
+        }
+    }
+
+    private Screening mapRow(ResultSet rs) throws SQLException {
+        return new Screening(
+                rs.getLong("screening_id"),
+                rs.getLong("film_id"),
+                rs.getString("film_title"),
+                rs.getString("venue"),
+                rs.getString("screening_time"));
+    }
+
+    private void appendFilters(StringBuilder sql, List<Object> params, Long filmId, String venue, String date) {
+        List<String> clauses = new ArrayList<>();
+        if (filmId != null) {
+            clauses.add("s.film_id = ?");
+            params.add(filmId);
+        }
+        if (venue != null && !venue.isBlank()) {
+            clauses.add("LOWER(s.venue) LIKE LOWER(?)");
+            params.add("%" + venue.trim() + "%");
+        }
+        if (date != null && !date.isBlank()) {
+            clauses.add("s.screening_time LIKE ?");
+            params.add(date.trim() + "%");
+        }
+        if (!clauses.isEmpty()) {
+            sql.append("WHERE ").append(String.join(" AND ", clauses));
+        }
+    }
+
+    private void bind(PreparedStatement ps, List<Object> params) throws SQLException {
+        for (int i = 0; i < params.size(); i++) {
+            ps.setObject(i + 1, params.get(i));
+        }
+    }
+}
+
+==> ./src/main/java/tech/kood/marquee/service/ApiException.java <==
+package tech.kood.marquee.service;
+
+import java.util.List;
+
+public final class ApiException extends RuntimeException {
+    private final int statusCode;
+    private final List<String> details;
+
+    public ApiException(int statusCode, String message) {
+        this(statusCode, message, List.of());
+    }
+
+    public ApiException(int statusCode, String message, List<String> details) {
+        super(message);
+        this.statusCode = statusCode;
+        this.details = details == null ? List.of() : List.copyOf(details);
+    }
+
+    public int statusCode() { return statusCode; }
+    public List<String> details() { return details; }
+
+    public static ApiException badRequest(String message, List<String> details) {
+        return new ApiException(400, message, details);
+    }
+
+    public static ApiException notFound(String message) {
+        return new ApiException(404, message);
+    }
+
+    public static ApiException conflict(String message) {
+        return new ApiException(409, message);
+    }
+}
+
+==> ./src/main/java/tech/kood/marquee/service/FilmService.java <==
+package tech.kood.marquee.service;
+
+import tech.kood.marquee.domain.Film;
+import tech.kood.marquee.repository.FilmRepository;
+
+import java.sql.SQLException;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+public final class FilmService {
+    // Same page-size rules as ScreeningService, so the two endpoints behave alike
+    public static final int DEFAULT_PER_PAGE = 20;
+    public static final int MAX_PER_PAGE = 100;
+
+    private final FilmRepository repo;
+
+    // The pantry keeper is handed in when the chef is created
+    public FilmService(FilmRepository repo) {
+        this.repo = repo;
+    }
+
+    // The old way still works: a film with no genres
+    public Film create(String title, Integer year, String description) throws SQLException {
+        return create(title, year, description, null);
+    }
+
+    // Create a film, optionally with genres. Check the order, stamp the time,
+    // then pass it to the pantry. With genres, the film and its links are saved
+    // as ONE transaction: all of it works, or none of it does.
+    public Film create(String title, Integer year, String description,
+                       List<Long> genreIds) throws SQLException {
+        validateFields(title, year);
+        List<Long> cleanGenreIds = validateGenreIds(genreIds);
+        // created_at is made here by the server. The client can never set it.
+        String createdAt = Instant.now().truncatedTo(ChronoUnit.SECONDS).toString();
+        String cleanDescription = (description == null) ? null : description.trim();
+        if (cleanGenreIds.isEmpty()) {
+            return repo.create(title.trim(), year, cleanDescription, createdAt);
+        }
+        return repo.createWithGenres(title.trim(), year, cleanDescription, createdAt, cleanGenreIds);
+    }
+
+    // Checks the genre list. No list means no genres.
+    // 400 for a bad id, 404 for a genre that does not exist.
+    // The same genre listed twice is counted once.
+    private List<Long> validateGenreIds(List<Long> genreIds) throws SQLException {
+        if (genreIds == null) {
+            return List.of();
+        }
+        List<Long> unique = new ArrayList<>();
+        for (Long id : genreIds) {
+            if (id == null || id <= 0) {
+                throw ApiException.badRequest("Validation failed",
+                        List.of("genre_ids must contain only positive integers"));
+            }
+            if (!unique.contains(id)) {
+                unique.add(id);
+            }
+        }
+        for (Long id : unique) {
+            if (!repo.genreExists(id)) {
+                throw ApiException.notFound("Genre not found");
+            }
+        }
+        return unique;
+    }
+
+    // Get one film, or throw a 404 if there is none with this id
+    public Film getById(long id) throws SQLException {
+        return repo.findById(id).orElseThrow(() -> ApiException.notFound("Film not found"));
+    }
+
+    // Delete one film (its screenings and genre links go too), or 404 if it is not there
+    public void delete(long id) throws SQLException {
+        if (!repo.deleteById(id)) {
+            throw ApiException.notFound("Film not found");
+        }
+    }
+
+    // Collects EVERY problem into one list, so the client sees them all at once.
+    // This produces the "details" array of the error envelope.
+    private void validateFields(String title, Integer year) {
+        List<String> errors = new ArrayList<>();
+        if (title == null || title.isBlank()) {
+            errors.add("title is required");
+        }
+        if (year == null || year <= 0) {
+            errors.add("year must be a positive integer");
+        }
+        if (!errors.isEmpty()) {
+            throw ApiException.badRequest("Validation failed", errors);
+        }
+    }
+
+    // List one page of films. Builds the response shape from the brief:
+    // page, per_page, total, films. An empty match is fine: 200 with an empty list.
+    public Map<String, Object> list(String genre, Integer year, String title,
+                                    int page, int perPage) throws SQLException {
+        if (perPage > MAX_PER_PAGE) {
+            throw ApiException.badRequest("Validation failed",
+                    List.of("per_page must not exceed " + MAX_PER_PAGE));
+        }
+        long total = repo.countFiltered(genre, year, title);
+        List<Film> films = repo.findFiltered(genre, year, title, page, perPage);
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("page", page);
+        result.put("per_page", perPage);
+        result.put("total", total);
+        result.put("films", films);
+        return result;
+    }
+
+    // Update a film. All three mutable fields are required (400 if one is missing).
+    // Returns 404 if no film has this id.
+    public Film update(long id, String title, Integer year, String description) throws SQLException {
+        List<String> errors = new ArrayList<>();
+        if (title == null || title.isBlank()) {
+            errors.add("title is required");
+        }
+        if (year == null || year <= 0) {
+            errors.add("year must be a positive integer");
+        }
+        if (description == null) {
+            errors.add("description is required");
+        }
+        if (!errors.isEmpty()) {
+            throw ApiException.badRequest("Validation failed", errors);
+        }
+        return repo.update(id, title.trim(), year, description.trim())
+                .orElseThrow(() -> ApiException.notFound("Film not found"));
+    }
+
+    // Give a film a genre. 400 for a bad genre_id, 404 for a missing film or genre,
+    // 409 if the film already has that genre. Returns the film with its genres.
+    public Film assignGenre(long filmId, Long genreId) throws SQLException {
+        if (genreId == null || genreId <= 0) {
+            throw ApiException.badRequest("Validation failed",
+                    List.of("genre_id must be a positive integer"));
+        }
+        if (!repo.filmExists(filmId)) {
+            throw ApiException.notFound("Film not found");
+        }
+        if (!repo.genreExists(genreId)) {
+            throw ApiException.notFound("Genre not found");
+        }
+        if (repo.hasGenre(filmId, genreId)) {
+            throw ApiException.conflict("Film already has this genre");
+        }
+        repo.assignGenre(filmId, genreId);
+        return getById(filmId);
+    }
+
+    // Take a genre off a film. 404 if the film is missing or does not have that genre.
+    public void removeGenre(long filmId, long genreId) throws SQLException {
+        if (!repo.filmExists(filmId)) {
+            throw ApiException.notFound("Film not found");
+        }
+        if (!repo.removeGenre(filmId, genreId)) {
+            throw ApiException.notFound("Film does not have this genre");
+        }
+    }
+}
+==> ./src/main/java/tech/kood/marquee/service/GenreService.java <==
+
+package tech.kood.marquee.service;
+
+import tech.kood.marquee.domain.Genre;
+import tech.kood.marquee.repository.GenreRepository;
+
+import java.sql.SQLException;
+import java.util.List;
+
+public final class GenreService {
+    private static final int SQLITE_CONSTRAINT_UNIQUE = 2067;
+
+    private final GenreRepository repo;
+
+    public GenreService(GenreRepository repo) {
+        this.repo = repo;
+    }
+
+    public Genre create(String name) throws SQLException {
+        if (name == null || name.isBlank()) {
+            throw ApiException.badRequest("Validation failed", List.of("name is required"));
+        }
+
+        String trimmed = name.trim();
+
+        if (repo.existsByNameIgnoreCase(trimmed)) {
+            throw ApiException.conflict("Genre '" + trimmed + "' already exists");
+        }
+
+        try {
+            return repo.create(trimmed);
+        } catch (SQLException e) {
+            if (e.getErrorCode() == SQLITE_CONSTRAINT_UNIQUE) {
+                throw ApiException.conflict("Genre '" + trimmed + "' already exists");
+            }
+            throw e;
+        }
+    }
+
+    public List<Genre> list() throws SQLException {
+        return repo.findAll();
+    }
+
+    public void delete(long id) throws SQLException {
+        if (!repo.deleteById(id)) {
+            throw ApiException.notFound("Genre not found");
+        }
+    }
+}
+
+==> ./src/main/java/tech/kood/marquee/service/ScreeningService.java <==
+
+package tech.kood.marquee.service;
+
+import tech.kood.marquee.domain.Screening;
+import tech.kood.marquee.repository.ScreeningRepository;
+
+import java.sql.SQLException;
+import java.time.OffsetDateTime;
+import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+public final class ScreeningService {
+    public static final int DEFAULT_PER_PAGE = 20;
+    public static final int MAX_PER_PAGE = 100;
+
+    private final ScreeningRepository screeningRepo;
+
+    public ScreeningService(ScreeningRepository screeningRepo) {
+        this.screeningRepo = screeningRepo;
+    }
+
+    public Screening create(Long filmId, String venue, String screeningTime) throws SQLException {
+        validateFields(filmId, venue, screeningTime);
+
+        if (!screeningRepo.filmExists(filmId)) {
+            throw ApiException.notFound("Film not found");
+        }
+
+        return screeningRepo.create(filmId, venue.trim(), screeningTime.trim());
+    }
+
+    public Screening getById(long id) throws SQLException {
+        return screeningRepo.findById(id)
+                .orElseThrow(() -> ApiException.notFound("Screening not found"));
+    }
+
+    public Map<String, Object> list(Long filmId, String venue, String date, int page, int perPage)
+            throws SQLException {
+
+        if (page <= 0) {
+            throw ApiException.badRequest("Validation failed",
+                    List.of("page must be a positive integer"));
+        }
+
+        if (perPage <= 0 || perPage > MAX_PER_PAGE) {
+            throw ApiException.badRequest("Validation failed",
+                    List.of("per_page must be between 1 and " + MAX_PER_PAGE));
+        }
+
+        long offset = (long) (page - 1) * perPage;
+
+        if (offset > Integer.MAX_VALUE) {
+            throw ApiException.badRequest("Validation failed",
+                    List.of("page is too large"));
+        }
+
+        long total = screeningRepo.countFiltered(filmId, venue, date);
+        List<Screening> screenings =
+                screeningRepo.findFiltered(filmId, venue, date, page, perPage);
+
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("page", page);
+        result.put("per_page", perPage);
+        result.put("total", total);
+        result.put("screenings", screenings);
+
+        return result;
+    }
+
+    public Screening update(long id, Long filmId, String venue, String screeningTime)
+            throws SQLException {
+
+        validateFields(filmId, venue, screeningTime);
+
+        if (!screeningRepo.filmExists(filmId)) {
+            throw ApiException.notFound("Film not found");
+        }
+
+        return screeningRepo.update(id, filmId, venue.trim(), screeningTime.trim())
+                .orElseThrow(() -> ApiException.notFound("Screening not found"));
+    }
+
+    public void delete(long id) throws SQLException {
+        if (!screeningRepo.deleteById(id)) {
+            throw ApiException.notFound("Screening not found");
+        }
+    }
+
+    private static void validateFields(Long filmId, String venue, String screeningTime) {
+        List<String> errors = new ArrayList<>();
+
+        if (filmId == null || filmId <= 0) {
+            errors.add("film_id must be a positive integer");
+        }
+
+        if (venue == null || venue.isBlank()) {
+            errors.add("venue is required");
+        }
+
+        if (screeningTime == null || screeningTime.isBlank()) {
+            errors.add("screening_time is required");
+        } else if (!isValidIsoTimestamp(screeningTime.trim())) {
+            errors.add("screening_time must be a valid ISO-8601 timestamp (e.g. 2025-10-03T19:30:00Z)");
+        }
+
+        if (!errors.isEmpty()) {
+            throw ApiException.badRequest("Validation failed", errors);
+        }
+    }
+
+    private static boolean isValidIsoTimestamp(String value) {
+        try {
+            OffsetDateTime.parse(value);
+            return true;
+        } catch (DateTimeParseException e) {
+            return false;
+        }
+    }
+}
+
+==> ./src/main/resources/static/style.css <==
+:root {
+    --bg: #0f1115;
+    --surface: #181c23;
+    --border: #2a303c;
+    --text: #f0f3f8;
+    --muted: #9aa4b2;
+    --accent: #e5a93c;
+    --accent-hover: #f2bc57;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+    font-family: system-ui, -apple-system, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.6;
+}
+header {
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    padding: 1rem 2rem;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+header a.brand {
+    font-size: 1.25rem;
+    font-weight: 700;
+    color: var(--accent);
+    text-decoration: none;
+}
+nav a {
+    color: var(--text);
+    text-decoration: none;
+    margin-left: 1.5rem;
+    font-weight: 500;
+}
+nav a:hover { color: var(--accent); }
+main {
+    max-width: 960px;
+    margin: 2rem auto;
+    padding: 0 1.5rem;
+}
+h1 { margin-bottom: 1.25rem; font-size: 1.8rem; }
+.filter-form {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    background: var(--surface);
+    padding: 1rem;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    margin-bottom: 1.5rem;
+}
+.filter-form input, .filter-form select, .filter-form button {
+    padding: 0.5rem 0.75rem;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--text);
+    font-size: 0.95rem;
+}
+.filter-form button {
+    background: var(--accent);
+    color: #111;
+    font-weight: 600;
+    border: none;
+    cursor: pointer;
+}
+.filter-form button:hover { background: var(--accent-hover); }
+.filter-form a.reset {
+    align-self: center;
+    color: var(--muted);
+    font-size: 0.9rem;
+    text-decoration: none;
+}
+.grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+    gap: 1rem;
+}
+.card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 1.25rem;
+}
+.card h2 { font-size: 1.15rem; margin-bottom: 0.4rem; }
+.card h2 a { color: var(--text); text-decoration: none; }
+.card h2 a:hover { color: var(--accent); }
+.meta { color: var(--muted); font-size: 0.9rem; margin-bottom: 0.75rem; }
+.badge {
+    display: inline-block;
+    background: #252b36;
+    color: var(--accent);
+    padding: 0.2rem 0.6rem;
+    border-radius: 999px;
+    font-size: 0.8rem;
+    margin-right: 0.35rem;
+    margin-top: 0.25rem;
+    text-decoration: none;
+}
+table {
+    width: 100%;
+    border-collapse: collapse;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    overflow: hidden;
+}
+th, td {
+    padding: 0.85rem 1rem;
+    text-align: left;
+    border-bottom: 1px solid var(--border);
+}
+th { color: var(--muted); font-weight: 600; }
+td a { color: var(--accent); text-decoration: none; }
+.pagination {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-top: 1.5rem;
+    color: var(--muted);
+}
+.pagination a {
+    color: var(--accent);
+    text-decoration: none;
+    padding: 0.4rem 0.8rem;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+}
+
+==> ./src/main/resources/templates/error.ftlh <==
+<#import "layout.ftlh" as layout>
+<@layout.page title="Error ${code}">
+    <div class="card">
+        <h1>${code} · ${message}</h1>
+        <p class="meta">Return to the <a href="/films" style="color: var(--accent);">Films Catalogue</a>.</p>
+    </div>
+</@layout.page>
+
+==> ./src/main/resources/templates/film-detail.ftlh <==
+<#import "layout.ftlh" as layout>
+<@layout.page title=film.title()>
+    <p style="margin-bottom: 1rem;"><a href="/films" style="color: var(--accent); text-decoration: none;">← Back to Films</a></p>
+    <div class="card" style="margin-bottom: 1.5rem;">
+        <h1>${film.title()} (${film.year()?c})</h1>
+        <div style="margin-bottom: 1rem;">
+            <#list film.genres() as genre>
+                <a class="badge" href="/films?genre=${genre.name()?url}">${genre.name()}</a>
+            </#list>
+        </div>
+        <p>${film.description()!'No synopsis available for this film.'}</p>
+    </div>
+
+    <h2 style="margin-bottom: 0.75rem;">Scheduled Screenings</h2>
+    <#if screenings?size == 0>
+        <p class="meta">No screenings currently scheduled for this film.</p>
+    <#else>
+        <table>
+            <thead>
+                <tr>
+                    <th>Date &amp; Time (UTC)</th>
+                    <th>Venue</th>
+                </tr>
+            </thead>
+            <tbody>
+                <#list screenings as s>
+                    <tr>
+                        <td>${s.screening_time()}</td>
+                        <td><a href="/screenings?venue=${s.venue()?url}">${s.venue()}</a></td>
+                    </tr>
+                </#list>
+            </tbody>
+        </table>
+    </#if>
+</@layout.page>
+
+==> ./src/main/resources/templates/films.ftlh <==
+<#import "layout.ftlh" as layout>
+<@layout.page title="Films Catalogue">
+    <h1>Films Catalogue</h1>
+
+    <form class="filter-form" method="get" action="/films">
+        <input type="text" name="title" placeholder="Search by title..." value="${selectedTitle!''}">
+        <select name="genre">
+            <option value="">All Genres</option>
+            <#list genres as g>
+                <option value="${g.name()}" <#if (selectedGenre!'')?lower_case == g.name()?lower_case>selected</#if>>
+                    ${g.name()}
+                </option>
+            </#list>
+        </select>
+        <input type="number" name="year" placeholder="Year (e.g. 2023)" value="${selectedYear!''}" min="1888" max="2100">
+        <button type="submit">Filter</button>
+        <a class="reset" href="/films">Clear</a>
+    </form>
+
+    <#if films?size == 0>
+        <p class="meta">No films matched your filters.</p>
+    <#else>
+        <div class="grid">
+            <#list films as film>
+                <article class="card">
+                    <h2><a href="/films/${film.film_id()?c}">${film.title()}</a></h2>
+                    <div class="meta">Released: ${film.year()?c}</div>
+                    <div>
+                        <#list film.genres() as genre>
+                            <a class="badge" href="/films?genre=${genre.name()?url}">${genre.name()}</a>
+                        </#list>
+                    </div>
+                </article>
+            </#list>
+        </div>
+    </#if>
+
+    <div class="pagination">
+        <span>Showing page ${page} (${total} total films)</span>
+        <div>
+            <#if (page > 1)>
+                <a href="/films?page=${page - 1}&title=${(selectedTitle!'')?url}&genre=${(selectedGenre!'')?url}&year=${(selectedYear!'')?url}">Previous</a>
+            </#if>
+            <#if (page * per_page < total)>
+                <a href="/films?page=${page + 1}&title=${(selectedTitle!'')?url}&genre=${(selectedGenre!'')?url}&year=${(selectedYear!'')?url}">Next</a>
+            </#if>
+        </div>
+    </div>
+</@layout.page>
+
+==> ./src/main/resources/templates/layout.ftlh <==
+<#macro page title>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>${title} · Encore</title>
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header>
+    <a class="brand" href="/films">Encore · Marquee Cinema</a>
+    <nav>
+        <a href="/films">Films</a>
+        <a href="/screenings">Screenings</a>
+    </nav>
+</header>
+<main>
+    <#nested>
+</main>
+</body>
+</html>
+</#macro>
+
+==> ./src/main/resources/templates/screenings.ftlh <==
+<#import "layout.ftlh" as layout>
+<@layout.page title="Screenings Schedule">
+    <h1>Screenings Schedule</h1>
+
+    <form class="filter-form" method="get" action="/screenings">
+        <select name="film">
+            <option value="">All Films</option>
+            <#list films as f>
+                <option value="${f.film_id()?c}" <#if (selectedFilm!'') == f.film_id()?c>selected</#if>>
+                    ${f.title()}
+                </option>
+            </#list>
+        </select>
+        <input type="text" name="venue" placeholder="Venue (e.g. Main Hall)" value="${selectedVenue!''}">
+        <input type="date" name="date" value="${selectedDate!''}">
+        <button type="submit">Filter</button>
+        <a class="reset" href="/screenings">Clear</a>
+    </form>
+
+    <#if screenings?size == 0>
+        <p class="meta">No screenings found for the selected filters.</p>
+    <#else>
+        <table>
+            <thead>
+                <tr>
+                    <th>Film</th>
+                    <th>Venue</th>
+                    <th>Screening Time (UTC)</th>
+                </tr>
+            </thead>
+            <tbody>
+                <#list screenings as s>
+                    <tr>
+                        <td><a href="/films/${s.film_id()?c}">${s.film_title()}</a></td>
+                        <td><a href="/screenings?venue=${s.venue()?url}">${s.venue()}</a></td>
+                        <td>${s.screening_time()}</td>
+                    </tr>
+                </#list>
+            </tbody>
+        </table>
+    </#if>
+
+    <div class="pagination">
+        <span>Showing page ${page} (${total} total screenings)</span>
+        <div>
+            <#if (page > 1)>
+                <a href="/screenings?page=${page - 1}&film=${(selectedFilm!'')?url}&venue=${(selectedVenue!'')?url}&date=${(selectedDate!'')?url}">Previous</a>
+            </#if>
+            <#if (page * per_page < total)>
+                <a href="/screenings?page=${page + 1}&film=${(selectedFilm!'')?url}&venue=${(selectedVenue!'')?url}&date=${(selectedDate!'')?url}">Next</a>
+            </#if>
+        </div>
+    </div>
+</@layout.page>
+
+==> ./src/test/java/tech/kood/marquee/ContentNegotiationTest.java <==
+package tech.kood.marquee;
+
+import com.sun.net.httpserver.HttpExchange;
+import com.sun.net.httpserver.HttpServer;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import tech.kood.marquee.http.FilmHandler;
+import tech.kood.marquee.http.GenreHandler;
+import tech.kood.marquee.http.RouterHandler;
+import tech.kood.marquee.http.ScreeningHandler;
+import tech.kood.marquee.http.TemplateRenderer;
+import tech.kood.marquee.infrastructure.Database;
+import tech.kood.marquee.repository.FilmRepository;
+import tech.kood.marquee.repository.GenreRepository;
+import tech.kood.marquee.repository.ScreeningRepository;
+import tech.kood.marquee.service.FilmService;
+import tech.kood.marquee.service.GenreService;
+import tech.kood.marquee.service.ScreeningService;
+
+import java.net.InetSocketAddress;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.file.Path;
+import java.sql.Connection;
+import java.sql.Statement;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class ContentNegotiationTest {
+
+    @TempDir
+    static Path tempDir;
+
+    private static HttpServer server;
+    private static HttpClient client;
+    private static String baseUrl;
+
+    @BeforeAll
+    static void startServer() throws Exception {
+        Database database = new Database(tempDir.resolve("encore-test.db").toString());
+        database.initialize(Path.of("migrations"));
+
+        try (Connection conn = database.getConnection();
+             Statement stmt = conn.createStatement()) {
+            stmt.executeUpdate("INSERT INTO genres (genre_id, name) VALUES (1, 'Action')");
+            stmt.executeUpdate("""
+                    INSERT INTO films (film_id, title, year, description, created_at)
+                    VALUES (1, 'The Invisible Fight', 2023, 'Heavy metal kung fu.', '2025-09-15T10:30:00Z')
+                    """);
+            stmt.executeUpdate("INSERT INTO film_genres (film_id, genre_id) VALUES (1, 1)");
+            stmt.executeUpdate("""
+                    INSERT INTO screenings (screening_id, film_id, venue, screening_time)
+                    VALUES (1, 1, 'Main Hall', '2025-10-03T19:30:00Z')
+                    """);
+        }
+
+        FilmService filmService = new FilmService(new FilmRepository(database));
+        GenreService genreService = new GenreService(new GenreRepository(database));
+        ScreeningService screeningService = new ScreeningService(new ScreeningRepository(database));
+        TemplateRenderer renderer = new TemplateRenderer();
+
+        FilmHandler filmHandler = new FilmHandler(filmService, genreService, screeningService, renderer);
+        GenreHandler genreHandler = new GenreHandler(genreService);
+        ScreeningHandler screeningHandler = new ScreeningHandler(screeningService, filmService, renderer);
+        RouterHandler router = new RouterHandler(
+                new RouterHandler.ResourceHandler() {
+                    @Override
+                    public void handle(HttpExchange ex, Long id) throws Exception {
+                        if (id == null) {
+                            filmHandler.handleCollection(ex);
+                        } else {
+                            filmHandler.handleItem(ex, id);
+                        }
+                    }
+
+                    @Override
+                    public void handleFilmGenres(HttpExchange ex, long filmId) throws Exception {
+                        filmHandler.handleFilmGenres(ex, filmId);
+                    }
+
+                    @Override
+                    public void handleFilmGenreItem(HttpExchange ex, long filmId, long genreId) throws Exception {
+                        filmHandler.handleFilmGenreItem(ex, filmId, genreId);
+                    }
+                },
+                (ex, id) -> {
+                    if (id == null) {
+                        genreHandler.handleCollection(ex);
+                    } else {
+                        genreHandler.handleItem(ex, id);
+                    }
+                },
+                (ex, id) -> {
+                    if (id == null) {
+                        screeningHandler.handleCollection(ex);
+                    } else {
+                        screeningHandler.handleItem(ex, id);
+                    }
+                },
+                renderer
+        );
+
+        server = HttpServer.create(new InetSocketAddress(0), 0);
+        server.createContext("/", router);
+        server.start();
+
+        baseUrl = "http://localhost:" + server.getAddress().getPort();
+        client = HttpClient.newHttpClient();
+    }
+
+    @AfterAll
+    static void stopServer() {
+        if (server != null) {
+            server.stop(0);
+        }
+    }
+
+    @Test
+    void filmsCollectionNegotiatesHtmlAndJson() throws Exception {
+        HttpResponse<String> htmlResp = sendGet("/films", "text/html,application/xhtml+xml");
+        assertEquals(200, htmlResp.statusCode());
+        assertTrue(htmlResp.headers().firstValue("Content-Type").orElse("").contains("text/html"));
+        assertTrue(htmlResp.body().contains("The Invisible Fight"));
+
+        HttpResponse<String> jsonResp = sendGet("/films", "application/json");
+        assertEquals(200, jsonResp.statusCode());
+        assertTrue(jsonResp.headers().firstValue("Content-Type").orElse("").contains("application/json"));
+        assertTrue(jsonResp.body().contains("\"films\""));
+    }
+
+    @Test
+    void filmDetailNegotiatesHtmlAndJson() throws Exception {
+        HttpResponse<String> htmlResp = sendGet("/films/1", "text/html");
+        assertEquals(200, htmlResp.statusCode());
+        assertTrue(htmlResp.body().contains("Heavy metal kung fu."));
+        assertTrue(htmlResp.body().contains("Main Hall"));
+
+        HttpResponse<String> jsonResp = sendGet("/films/1", "application/json");
+        assertEquals(200, jsonResp.statusCode());
+        assertTrue(jsonResp.body().contains("\"film_id\":1"));
+    }
+
+    @Test
+    void screeningsAndHtmlFiltersWork() throws Exception {
+        HttpResponse<String> filtered = sendGet("/films?title=Invisible", "text/html");
+        assertEquals(200, filtered.statusCode());
+        assertTrue(filtered.body().contains("The Invisible Fight"));
+
+        HttpResponse<String> screenings = sendGet("/screenings", "text/html");
+        assertEquals(200, screenings.statusCode());
+        assertTrue(screenings.body().contains("Main Hall"));
+    }
+
+    @Test
+    void staticStylesheetAndHtml404Work() throws Exception {
+        HttpResponse<String> css = sendGet("/static/style.css", "text/css");
+        assertEquals(200, css.statusCode());
+        assertTrue(css.body().contains("--accent"));
+
+        HttpResponse<String> notFound = sendGet("/films/999", "text/html");
+        assertEquals(404, notFound.statusCode());
+        assertTrue(notFound.body().contains("404"));
+    }
+
+    private HttpResponse<String> sendGet(String path, String acceptHeader) throws Exception {
+        HttpRequest req = HttpRequest.newBuilder()
+                .uri(URI.create(baseUrl + path))
+                .header("Accept", acceptHeader)
+                .GET()
+                .build();
+        return client.send(req, HttpResponse.BodyHandlers.ofString());
+    }
+}
+
+==> ./src/test/java/tech/kood/marquee/DatabaseCascadeDeleteTest.java <==
+
+package tech.kood.marquee;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import tech.kood.marquee.infrastructure.Database;
+
+import java.nio.file.Path;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.Statement;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+class DatabaseCascadeDeleteTest {
+
+    @TempDir
+    Path tempDir;
+
+    private Database database;
+
+    @BeforeEach
+    void setUp() throws Exception {
+        database = new Database(
+                tempDir.resolve("cascade-test.db").toString());
+
+        database.initialize(Path.of("sql/schema.sql"));
+
+        try (Connection connection = database.getConnection();
+             Statement statement = connection.createStatement()) {
+
+            statement.executeUpdate("""
+                    INSERT INTO films
+                    (film_id, title, year, description, created_at)
+                    VALUES
+                    (1, 'Test Film', 2025, 'Test description',
+                     '2025-01-01T10:00:00Z')
+                    """);
+
+            statement.executeUpdate("""
+                    INSERT INTO genres (genre_id, name)
+                    VALUES (1, 'Drama')
+                    """);
+
+            statement.executeUpdate("""
+                    INSERT INTO film_genres (film_id, genre_id)
+                    VALUES (1, 1)
+                    """);
+
+            statement.executeUpdate("""
+                    INSERT INTO screenings
+                    (screening_id, film_id, venue, screening_time)
+                    VALUES
+                    (1, 1, 'Main Hall', '2025-12-01T19:30:00Z')
+                    """);
+        }
+    }
+
+    @Test
+    void deletingFilmDeletesItsScreeningsAndGenreAssociations()
+            throws Exception {
+
+        try (Connection connection = database.getConnection();
+             PreparedStatement statement =
+                     connection.prepareStatement(
+                             "DELETE FROM films WHERE film_id = ?")) {
+
+            statement.setLong(1, 1);
+            assertEquals(1, statement.executeUpdate());
+        }
+
+        assertEquals(0, countRows("films"));
+        assertEquals(0, countRows("screenings"));
+        assertEquals(0, countRows("film_genres"));
+
+        // The genre itself should remain.
+        assertEquals(1, countRows("genres"));
+    }
+
+    @Test
+    void deletingGenreDeletesItsFilmAssociations()
+            throws Exception {
+
+        try (Connection connection = database.getConnection();
+             PreparedStatement statement =
+                     connection.prepareStatement(
+                             "DELETE FROM genres WHERE genre_id = ?")) {
+
+            statement.setLong(1, 1);
+            assertEquals(1, statement.executeUpdate());
+        }
+
+        assertEquals(1, countRows("films"));
+        assertEquals(1, countRows("screenings"));
+        assertEquals(0, countRows("film_genres"));
+
+        // The film itself should remain.
+    }
+
+    private int countRows(String table) throws Exception {
+        // Only fixed table names used by these tests are accepted.
+        try (Connection connection = database.getConnection();
+             Statement statement = connection.createStatement();
+             ResultSet result = statement.executeQuery(
+                     "SELECT COUNT(*) FROM " + table)) {
+
+            result.next();
+            return result.getInt(1);
+        }
+    }
+}
+
+==> ./src/test/java/tech/kood/marquee/FilmWithGenresApiTest.java <==
+package tech.kood.marquee;
+
+import com.google.gson.JsonParser;
+import com.sun.net.httpserver.HttpExchange;
+import com.sun.net.httpserver.HttpServer;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import tech.kood.marquee.http.FilmHandler;
+import tech.kood.marquee.http.GenreHandler;
+import tech.kood.marquee.http.RouterHandler;
+import tech.kood.marquee.http.ScreeningHandler;
+import tech.kood.marquee.infrastructure.Database;
+import tech.kood.marquee.repository.FilmRepository;
+import tech.kood.marquee.repository.GenreRepository;
+import tech.kood.marquee.repository.ScreeningRepository;
+import tech.kood.marquee.service.FilmService;
+import tech.kood.marquee.service.GenreService;
+import tech.kood.marquee.service.ScreeningService;
+
+import java.net.InetSocketAddress;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.file.Path;
+import java.sql.Connection;
+import java.sql.Statement;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+// Tests POST /films with the optional "genre_ids" list, through the real API.
+class FilmWithGenresApiTest {
+
+    @TempDir
+    static Path tempDir;
+
+    private static HttpServer server;
+    private static HttpClient client;
+    private static String baseUrl;
+
+    @BeforeAll
+    static void startServer() throws Exception {
+        Database database = new Database(tempDir.resolve("film-genres-test.db").toString());
+        database.initialize(Path.of("sql/schema.sql"));
+
+        // Two genres to attach to films. There are no films yet.
+        try (Connection connection = database.getConnection();
+             Statement statement = connection.createStatement()) {
+            statement.executeUpdate("INSERT INTO genres (genre_id, name) VALUES (1, 'Drama')");
+            statement.executeUpdate("INSERT INTO genres (genre_id, name) VALUES (2, 'Comedy')");
+        }
+
+        // Same wiring as the other API tests
+        FilmHandler filmHandler = new FilmHandler(
+                new FilmService(new FilmRepository(database)));
+        GenreHandler genreHandler = new GenreHandler(
+                new GenreService(new GenreRepository(database)));
+        ScreeningHandler screeningHandler = new ScreeningHandler(
+                new ScreeningService(new ScreeningRepository(database)));
+
+        RouterHandler.ResourceHandler filmResourceHandler =
+                new RouterHandler.ResourceHandler() {
+                    @Override
+                    public void handle(HttpExchange exchange, Long id) throws Exception {
+                        if (id == null) {
+                            filmHandler.handleCollection(exchange);
+                        } else {
+                            filmHandler.handleItem(exchange, id);
+                        }
+                    }
+
+                    @Override
+                    public void handleFilmGenres(HttpExchange exchange, long filmId)
+                            throws Exception {
+                        filmHandler.handleFilmGenres(exchange, filmId);
+                    }
+
+                    @Override
+                    public void handleFilmGenreItem(HttpExchange exchange,
+                                                    long filmId, long genreId)
+                            throws Exception {
+                        filmHandler.handleFilmGenreItem(exchange, filmId, genreId);
+                    }
+                };
+
+        RouterHandler router = new RouterHandler(
+                filmResourceHandler,
+                (exchange, id) -> {
+                    if (id == null) {
+                        genreHandler.handleCollection(exchange);
+                    } else {
+                        genreHandler.handleItem(exchange, id);
+                    }
+                },
+                (exchange, id) -> {
+                    if (id == null) {
+                        screeningHandler.handleCollection(exchange);
+                    } else {
+                        screeningHandler.handleItem(exchange, id);
+                    }
+                });
+
+        server = HttpServer.create(new InetSocketAddress(0), 0);
+        server.createContext("/", router);
+        server.start();
+
+        baseUrl = "http://localhost:" + server.getAddress().getPort();
+        client = HttpClient.newHttpClient();
+    }
+
+    @AfterAll
+    static void stopServer() {
+        if (server != null) {
+            server.stop(0);
+        }
+    }
+
+    @Test
+    void createWithGenreIdsReturnsFilmWithItsGenres() throws Exception {
+        HttpResponse<String> response = post("/films", """
+                {"title": "Genre Film", "year": 2026, "description": "d", "genre_ids": [1, 2]}
+                """);
+
+        assertEquals(201, response.statusCode());
+        assertEquals(2, genreCount(response));
+    }
+
+    @Test
+    void createWithoutGenreIdsStillWorks() throws Exception {
+        HttpResponse<String> response = post("/films", """
+                {"title": "Plain Film", "year": 2026, "description": "d"}
+                """);
+
+        assertEquals(201, response.statusCode());
+        assertEquals(0, genreCount(response));
+    }
+
+    @Test
+    void unknownGenreReturns404AndSavesNoFilm() throws Exception {
+        HttpResponse<String> response = post("/films", """
+                {"title": "Ghost", "year": 2026, "description": "d", "genre_ids": [1, 999]}
+                """);
+
+        assertEquals(404, response.statusCode());
+
+        // The film must not exist, not even half-created
+        HttpResponse<String> search = get("/films?title=Ghost");
+        assertEquals(200, search.statusCode());
+        assertEquals(0, JsonParser.parseString(search.body())
+                .getAsJsonObject().get("total").getAsInt());
+    }
+
+    @Test
+    void badGenreIdsReturn400() throws Exception {
+        // Not a list
+        assertEquals(400, post("/films", """
+                {"title": "Bad One", "year": 2026, "description": "d", "genre_ids": "abc"}
+                """).statusCode());
+        // A zero id
+        assertEquals(400, post("/films", """
+                {"title": "Bad Two", "year": 2026, "description": "d", "genre_ids": [0]}
+                """).statusCode());
+        // A decimal id
+        assertEquals(400, post("/films", """
+                {"title": "Bad Three", "year": 2026, "description": "d", "genre_ids": [1.5]}
+                """).statusCode());
+    }
+
+    @Test
+    void sameGenreListedTwiceIsCountedOnce() throws Exception {
+        HttpResponse<String> response = post("/films", """
+                {"title": "Repeat Film", "year": 2026, "description": "d", "genre_ids": [1, 1]}
+                """);
+
+        assertEquals(201, response.statusCode());
+        assertEquals(1, genreCount(response));
+    }
+
+    // HELPERS
+
+    private static int genreCount(HttpResponse<String> response) {
+        return JsonParser.parseString(response.body())
+                .getAsJsonObject().getAsJsonArray("genres").size();
+    }
+
+    private static HttpResponse<String> get(String path) throws Exception {
+        HttpRequest request = HttpRequest.newBuilder()
+                .uri(URI.create(baseUrl + path))
+                .GET()
+                .build();
+        return client.send(request, HttpResponse.BodyHandlers.ofString());
+    }
+
+    private static HttpResponse<String> post(String path, String body) throws Exception {
+        HttpRequest request = HttpRequest.newBuilder()
+                .uri(URI.create(baseUrl + path))
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(body))
+                .build();
+        return client.send(request, HttpResponse.BodyHandlers.ofString());
+    }
+}
+==> ./src/test/java/tech/kood/marquee/LoggingHandlerTest.java <==
+
+package tech.kood.marquee;
+
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import com.sun.net.httpserver.HttpServer;
+import org.junit.jupiter.api.Test;
+import tech.kood.marquee.http.LoggingHandler;
+
+import java.io.ByteArrayOutputStream;
+import java.io.OutputStream;
+import java.io.PrintStream;
+import java.net.InetSocketAddress;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class LoggingHandlerTest {
+
+    @Test
+    void logsOneJsonEntryWithRequiredFieldsWithoutSensitiveData()
+            throws Exception {
+
+        ByteArrayOutputStream logOutput = new ByteArrayOutputStream();
+        CountDownLatch logWritten = new CountDownLatch(1);
+
+        PrintStream logStream = new PrintStream(
+                logOutput, true, StandardCharsets.UTF_8) {
+            @Override
+            public void println(String value) {
+                super.println(value);
+                logWritten.countDown();
+            }
+        };
+
+        HttpServer server = HttpServer.create(
+                new InetSocketAddress(0), 0);
+
+        server.createContext("/", new LoggingHandler(exchange -> {
+            // Simulate a handler processing a request body.
+            exchange.getRequestBody().readAllBytes();
+
+            byte[] responseBody =
+                    "created".getBytes(StandardCharsets.UTF_8);
+
+            exchange.sendResponseHeaders(201, responseBody.length);
+
+            try (OutputStream response = exchange.getResponseBody()) {
+                response.write(responseBody);
+            }
+        }, logStream));
+
+        server.start();
+
+        try {
+            int port = server.getAddress().getPort();
+
+            HttpRequest request = HttpRequest.newBuilder()
+                    .uri(URI.create(
+                            "http://localhost:" + port
+                                    + "/films?token=query-secret"))
+                    .header("Content-Type", "text/plain")
+                    .POST(HttpRequest.BodyPublishers.ofString(
+                            "body-secret"))
+                    .build();
+
+            HttpClient client = HttpClient.newHttpClient();
+
+            HttpResponse<String> response = client.send(
+                    request,
+                    HttpResponse.BodyHandlers.ofString());
+
+            assertEquals(201, response.statusCode());
+            assertEquals("created", response.body());
+
+            // Wait for the server thread to finish writing the log.
+            assertTrue(
+                    logWritten.await(5, TimeUnit.SECONDS),
+                    "The request log should be written within five seconds");
+
+            logStream.flush();
+
+            String logs = logOutput.toString(StandardCharsets.UTF_8);
+
+            // Exactly one log line must be written for the request.
+            String[] lines = logs.strip().split("\\R");
+            assertEquals(1, lines.length);
+
+            JsonObject entry = JsonParser.parseString(lines[0])
+                    .getAsJsonObject();
+
+            // Verify all required JSON fields.
+            assertTrue(entry.has("ts"));
+            assertTrue(entry.has("method"));
+            assertTrue(entry.has("path"));
+            assertTrue(entry.has("status"));
+            assertTrue(entry.has("duration_ms"));
+
+            // Verify the timestamp is valid ISO-8601.
+            Instant.parse(entry.get("ts").getAsString());
+
+            assertEquals("POST", entry.get("method").getAsString());
+            assertEquals("/films", entry.get("path").getAsString());
+            assertEquals(201, entry.get("status").getAsInt());
+            assertTrue(entry.get("duration_ms").getAsLong() >= 0);
+
+            // Query parameters and request bodies must not be logged.
+            assertFalse(logs.contains("query-secret"));
+            assertFalse(logs.contains("body-secret"));
+            assertFalse(logs.contains("token="));
+
+        } finally {
+            server.stop(0);
+            logStream.close();
+        }
+    }
+}
+
+==> ./src/test/java/tech/kood/marquee/MarqueeApiIntegrationTest.java <==
+
+package tech.kood.marquee;
+
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import com.sun.net.httpserver.HttpExchange;
+import com.sun.net.httpserver.HttpServer;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import tech.kood.marquee.http.FilmHandler;
+import tech.kood.marquee.http.GenreHandler;
+import tech.kood.marquee.http.RouterHandler;
+import tech.kood.marquee.http.ScreeningHandler;
+import tech.kood.marquee.infrastructure.Database;
+import tech.kood.marquee.repository.FilmRepository;
+import tech.kood.marquee.repository.GenreRepository;
+import tech.kood.marquee.repository.ScreeningRepository;
+import tech.kood.marquee.service.FilmService;
+import tech.kood.marquee.service.GenreService;
+import tech.kood.marquee.service.ScreeningService;
+
+import java.net.InetSocketAddress;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.file.Path;
+import java.sql.Connection;
+import java.sql.Statement;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class MarqueeApiIntegrationTest {
+
+    @TempDir
+    static Path tempDir;
+
+    private static HttpServer server;
+    private static HttpClient client;
+    private static String baseUrl;
+
+    @BeforeAll
+    static void startServer() throws Exception {
+        Path databaseFile = tempDir.resolve("integration-test.db");
+        Database database = new Database(databaseFile.toString());
+
+        database.initialize(Path.of("sql/schema.sql"));
+
+        try (Connection connection = database.getConnection();
+             Statement statement = connection.createStatement()) {
+            statement.executeUpdate("""
+                    INSERT INTO films (film_id, title, year, description, created_at)
+                    VALUES (1, 'Integration Test Film', 2025,
+                            'Film used by integration tests',
+                            '2025-01-01T10:00:00Z')
+                    """);
+        }
+
+        FilmHandler filmHandler = new FilmHandler(
+                new FilmService(new FilmRepository(database)));
+
+        GenreHandler genreHandler = new GenreHandler(
+                new GenreService(new GenreRepository(database)));
+
+        ScreeningHandler screeningHandler = new ScreeningHandler(
+                new ScreeningService(new ScreeningRepository(database)));
+
+        RouterHandler.ResourceHandler filmResourceHandler =
+                new RouterHandler.ResourceHandler() {
+
+                    @Override
+                    public void handle(HttpExchange exchange, Long id)
+                            throws Exception {
+                        if (id == null) {
+                            filmHandler.handleCollection(exchange);
+                        } else {
+                            filmHandler.handleItem(exchange, id);
+                        }
+                    }
+
+                    @Override
+                    public void handleFilmGenres(
+                            HttpExchange exchange, long filmId)
+                            throws Exception {
+                        filmHandler.handleFilmGenres(exchange, filmId);
+                    }
+
+                    @Override
+                    public void handleFilmGenreItem(
+                            HttpExchange exchange,
+                            long filmId,
+                            long genreId) throws Exception {
+                        filmHandler.handleFilmGenreItem(
+                                exchange, filmId, genreId);
+                    }
+                };
+
+        RouterHandler router = new RouterHandler(
+                filmResourceHandler,
+
+                (exchange, id) -> {
+                    if (id == null) {
+                        genreHandler.handleCollection(exchange);
+                    } else {
+                        genreHandler.handleItem(exchange, id);
+                    }
+                },
+
+                (exchange, id) -> {
+                    if (id == null) {
+                        screeningHandler.handleCollection(exchange);
+                    } else {
+                        screeningHandler.handleItem(exchange, id);
+                    }
+                });
+
+        server = HttpServer.create(new InetSocketAddress(0), 0);
+        server.createContext("/", router);
+        server.start();
+
+        baseUrl = "http://localhost:" + server.getAddress().getPort();
+        client = HttpClient.newHttpClient();
+    }
+
+    @AfterAll
+    static void stopServer() {
+        if (server != null) {
+            server.stop(0);
+        }
+    }
+
+    private HttpResponse<String> request(
+            String method, String path, String body) throws Exception {
+
+        HttpRequest.Builder builder = HttpRequest.newBuilder()
+                .uri(URI.create(baseUrl + path));
+
+        if (body != null) {
+            builder.header("Content-Type", "application/json");
+            builder.method(method, HttpRequest.BodyPublishers.ofString(body));
+        } else {
+            builder.method(method, HttpRequest.BodyPublishers.noBody());
+        }
+
+        return client.send(
+                builder.build(),
+                HttpResponse.BodyHandlers.ofString());
+    }
+
+    // FILM TESTS
+
+    @Test
+    void filmCrudWorks() throws Exception {
+        HttpResponse<String> created = request(
+                "POST", "/films", """
+                        {
+                          "title":"Integration Film CRUD",
+                          "year":2026,
+                          "description":"Film CRUD integration test"
+                        }
+                        """);
+
+        assertEquals(201, created.statusCode());
+
+        JsonObject film =
+                JsonParser.parseString(created.body()).getAsJsonObject();
+
+        long id = film.get("film_id").getAsLong();
+
+        assertEquals("Integration Film CRUD",
+                film.get("title").getAsString());
+
+        HttpResponse<String> listed = request(
+                "GET", "/films", null);
+
+        assertEquals(200, listed.statusCode());
+        assertTrue(listed.body().contains("Integration Film CRUD"));
+
+        HttpResponse<String> retrieved = request(
+                "GET", "/films/" + id, null);
+
+        assertEquals(200, retrieved.statusCode());
+        assertTrue(retrieved.body().contains("Integration Film CRUD"));
+
+        HttpResponse<String> updated = request(
+                "PUT", "/films/" + id, """
+                        {
+                          "title":"Updated Integration Film",
+                          "year":2027,
+                          "description":"Updated description"
+                        }
+                        """);
+
+        assertEquals(200, updated.statusCode());
+        assertTrue(updated.body().contains("Updated Integration Film"));
+
+        HttpResponse<String> deleted = request(
+                "DELETE", "/films/" + id, null);
+
+        assertEquals(204, deleted.statusCode());
+
+        assertEquals(404, request(
+                "GET", "/films/" + id, null).statusCode());
+    }
+
+    @Test
+    void filmGenreCanBeAssignedAndRemoved() throws Exception {
+        HttpResponse<String> genreCreated = request(
+                "POST", "/genres", """
+                        {"name":"FilmGenreIntegration"}
+                        """);
+
+        assertEquals(201, genreCreated.statusCode());
+
+        JsonObject genre =
+                JsonParser.parseString(genreCreated.body()).getAsJsonObject();
+
+        long genreId = genre.get("genre_id").getAsLong();
+
+        HttpResponse<String> assigned = request(
+                "POST", "/films/1/genres", """
+                        {
+                          "genre_id":%d
+                        }
+                        """.formatted(genreId));
+
+        assertEquals(201, assigned.statusCode());
+        assertTrue(assigned.body().contains("FilmGenreIntegration"));
+
+        HttpResponse<String> removed = request(
+                "DELETE", "/films/1/genres/" + genreId, null);
+
+        assertEquals(204, removed.statusCode());
+    }
+
+    @Test
+    void invalidFilmInputReturnsBadRequest() throws Exception {
+        HttpResponse<String> missingFields = request(
+                "POST", "/films", "{}");
+
+        assertEquals(400, missingFields.statusCode());
+
+        HttpResponse<String> wrongYearType = request(
+                "POST", "/films", """
+                        {
+                          "title":"Invalid Film",
+                          "year":"2026",
+                          "description":"Invalid year type"
+                        }
+                        """);
+
+        assertEquals(400, wrongYearType.statusCode());
+
+        assertEquals(400, request(
+                "GET", "/films/not-a-number", null).statusCode());
+    }
+
+    // GENRE TESTS
+
+    @Test
+    void genreCrudWorks() throws Exception {
+        HttpResponse<String> created = request(
+                "POST", "/genres", """
+                        {"name":"Thriller"}
+                        """);
+
+        assertEquals(201, created.statusCode());
+
+        JsonObject genre =
+                JsonParser.parseString(created.body()).getAsJsonObject();
+
+        long id = genre.get("genre_id").getAsLong();
+
+        assertEquals("Thriller", genre.get("name").getAsString());
+
+        HttpResponse<String> listed = request("GET", "/genres", null);
+
+        assertEquals(200, listed.statusCode());
+
+        JsonArray genres =
+                JsonParser.parseString(listed.body()).getAsJsonArray();
+
+        assertTrue(genres.size() >= 1);
+
+        HttpResponse<String> deleted = request(
+                "DELETE", "/genres/" + id, null);
+
+        assertEquals(204, deleted.statusCode());
+
+        HttpResponse<String> missing = request(
+                "DELETE", "/genres/" + id, null);
+
+        assertEquals(404, missing.statusCode());
+    }
+
+    @Test
+    void duplicateGenreReturnsConflict() throws Exception {
+        assertEquals(201, request(
+                "POST", "/genres", """
+                        {"name":"Comedy"}
+                        """).statusCode());
+
+        HttpResponse<String> duplicate = request(
+                "POST", "/genres", """
+                        {"name":"comedy"}
+                        """);
+
+        assertEquals(409, duplicate.statusCode());
+        assertTrue(duplicate.body().contains("already exists"));
+    }
+
+    @Test
+    void invalidGenreInputReturnsBadRequest() throws Exception {
+        HttpResponse<String> missingName = request(
+                "POST", "/genres", "{}");
+
+        assertEquals(400, missingName.statusCode());
+
+        HttpResponse<String> wrongType = request(
+                "POST", "/genres", """
+                        {"name":123}
+                        """);
+
+        assertEquals(400, wrongType.statusCode());
+    }
+
+    @Test
+    void unsupportedGenreMethodReturnsMethodNotAllowed() throws Exception {
+        HttpResponse<String> response = request(
+                "PUT", "/genres", """
+                        {"name":"Drama"}
+                        """);
+
+        assertEquals(405, response.statusCode());
+    }
+
+    // SCREENING TESTS
+
+    @Test
+    void screeningCrudWorks() throws Exception {
+        HttpResponse<String> created = request(
+                "POST", "/screenings", """
+                        {
+                          "film_id":1,
+                          "venue":"Main Hall",
+                          "screening_time":"2025-12-01T19:30:00Z"
+                        }
+                        """);
+
+        assertEquals(201, created.statusCode());
+
+        JsonObject screening =
+                JsonParser.parseString(created.body()).getAsJsonObject();
+
+        long id = screening.get("screening_id").getAsLong();
+
+        assertEquals(1, screening.get("film_id").getAsLong());
+        assertEquals("Integration Test Film",
+                screening.get("film_title").getAsString());
+
+        HttpResponse<String> retrieved = request(
+                "GET", "/screenings/" + id, null);
+
+        assertEquals(200, retrieved.statusCode());
+        assertEquals("Main Hall",
+                JsonParser.parseString(retrieved.body())
+                        .getAsJsonObject().get("venue").getAsString());
+
+        HttpResponse<String> updated = request(
+                "PUT", "/screenings/" + id, """
+                        {
+                          "film_id":1,
+                          "venue":"Studio B",
+                          "screening_time":"2025-12-02T20:00:00Z"
+                        }
+                        """);
+
+        assertEquals(200, updated.statusCode());
+        assertTrue(updated.body().contains("Studio B"));
+
+        HttpResponse<String> deleted = request(
+                "DELETE", "/screenings/" + id, null);
+
+        assertEquals(204, deleted.statusCode());
+
+        assertEquals(404, request(
+                "GET", "/screenings/" + id, null).statusCode());
+    }
+
+    @Test
+    void screeningListSupportsFilteringAndPagination() throws Exception {
+        request("POST", "/screenings", """
+                {
+                  "film_id":1,
+                  "venue":"Main Hall",
+                  "screening_time":"2025-12-01T19:30:00Z"
+                }
+                """);
+
+        request("POST", "/screenings", """
+                {
+                  "film_id":1,
+                  "venue":"Studio B",
+                  "screening_time":"2025-12-02T20:00:00Z"
+                }
+                """);
+
+        HttpResponse<String> all = request(
+                "GET", "/screenings?page=1&per_page=1", null);
+
+        assertEquals(200, all.statusCode());
+
+        JsonObject page =
+                JsonParser.parseString(all.body()).getAsJsonObject();
+
+        assertEquals(1, page.get("page").getAsInt());
+        assertEquals(1, page.get("per_page").getAsInt());
+        assertEquals(2, page.get("total").getAsInt());
+        assertEquals(1, page.getAsJsonArray("screenings").size());
+
+        HttpResponse<String> filtered = request(
+                "GET", "/screenings?venue=Main", null);
+
+        assertEquals(200, filtered.statusCode());
+
+        JsonObject filteredResult =
+                JsonParser.parseString(filtered.body()).getAsJsonObject();
+
+        assertEquals(1, filteredResult.get("total").getAsInt());
+    }
+
+    @Test
+    void invalidScreeningInputReturnsBadRequest() throws Exception {
+        HttpResponse<String> missingFields = request(
+                "POST", "/screenings", "{}");
+
+        assertEquals(400, missingFields.statusCode());
+
+        HttpResponse<String> invalidTimestamp = request(
+                "POST", "/screenings", """
+                        {
+                          "film_id":1,
+                          "venue":"Main Hall",
+                          "screening_time":"not-a-date"
+                        }
+                        """);
+
+        assertEquals(400, invalidTimestamp.statusCode());
+    }
+
+    @Test
+    void screeningWithUnknownFilmReturnsNotFound() throws Exception {
+        HttpResponse<String> response = request(
+                "POST", "/screenings", """
+                        {
+                          "film_id":999,
+                          "venue":"Main Hall",
+                          "screening_time":"2025-12-01T19:30:00Z"
+                        }
+                        """);
+
+        assertEquals(404, response.statusCode());
+    }
+
+    @Test
+    void invalidPaginationReturnsBadRequest() throws Exception {
+        assertEquals(400, request(
+                "GET", "/screenings?page=0", null).statusCode());
+
+        assertEquals(400, request(
+                "GET", "/screenings?per_page=101", null).statusCode());
+    }
+
+    @Test
+    void unknownRoutesAndInvalidIdsReturnAppropriateErrors() throws Exception {
+        assertEquals(404, request(
+                "GET", "/unknown", null).statusCode());
+
+        assertEquals(400, request(
+                "GET", "/genres/not-a-number", null).statusCode());
+    }
+
+    @Test
+    void wrongScreeningMethodReturnsMethodNotAllowed() throws Exception {
+        assertEquals(405, request(
+                "PATCH", "/screenings", "{}").statusCode());
+    }
+}
+
+==> ./src/test/java/tech/kood/marquee/RouterHandlerErrorTest.java <==
+
+package tech.kood.marquee;
+
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import com.sun.net.httpserver.HttpServer;
+import org.junit.jupiter.api.Test;
+import tech.kood.marquee.http.RouterHandler;
+
+import java.net.InetSocketAddress;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.logging.Handler;
+import java.util.logging.Level;
+import java.util.logging.LogRecord;
+import java.util.logging.Logger;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class RouterHandlerErrorTest {
+
+    @Test
+    void unexpectedExceptionReturnsGenericErrorAndIsLogged()
+            throws Exception {
+
+        String technicalMessage =
+                "Sensitive internal database failure";
+
+        AtomicReference<LogRecord> capturedLog =
+                new AtomicReference<>();
+
+        Logger logger = Logger.getLogger(
+                RouterHandler.class.getName());
+
+        Handler testLogHandler = new Handler() {
+            @Override
+            public void publish(LogRecord record) {
+                if (record.getLevel().intValue()
+                        >= Level.SEVERE.intValue()) {
+                    capturedLog.set(record);
+                }
+            }
+
+            @Override
+            public void flush() {
+            }
+
+            @Override
+            public void close() {
+            }
+        };
+
+        testLogHandler.setLevel(Level.ALL);
+        logger.addHandler(testLogHandler);
+
+        HttpServer server = HttpServer.create(
+                new InetSocketAddress(0), 0);
+
+        try {
+            RouterHandler router = new RouterHandler(
+                    (exchange, id) -> {
+                        throw new IllegalStateException(
+                                technicalMessage);
+                    },
+                    (exchange, id) -> {
+                    },
+                    (exchange, id) -> {
+                    });
+
+            server.createContext("/", router);
+            server.start();
+
+            int port = server.getAddress().getPort();
+
+            HttpRequest request = HttpRequest.newBuilder()
+                    .uri(URI.create(
+                            "http://localhost:" + port + "/films"))
+                    .GET()
+                    .build();
+
+            HttpResponse<String> response =
+                    HttpClient.newHttpClient().send(
+                            request,
+                            HttpResponse.BodyHandlers.ofString());
+
+            // The client must receive HTTP 500.
+            assertEquals(500, response.statusCode());
+
+            // Verify the existing JSON error envelope.
+            JsonObject body = JsonParser.parseString(response.body())
+                    .getAsJsonObject();
+
+            JsonObject error = body.getAsJsonObject("error");
+
+            assertEquals(500, error.get("code").getAsInt());
+            assertEquals(
+                    "Internal server error",
+                    error.get("message").getAsString());
+
+            // Internal technical details must not reach the client.
+            assertFalse(response.body().contains(technicalMessage));
+            assertFalse(response.body().contains("IllegalStateException"));
+
+            // The server must record the technical exception.
+            LogRecord log = capturedLog.get();
+
+            assertNotNull(log, "The unexpected error should be logged");
+            assertEquals(Level.SEVERE, log.getLevel());
+            assertNotNull(log.getThrown());
+            assertEquals(
+                    technicalMessage,
+                    log.getThrown().getMessage());
+
+        } finally {
+            server.stop(0);
+            logger.removeHandler(testLogHandler);
+        }
+    }
+}
+
+==> ./src/test/java/tech/kood/marquee/SchemaMigrationTest.java <==
+package tech.kood.marquee;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import tech.kood.marquee.infrastructure.Database;
+import tech.kood.marquee.infrastructure.MigrationRunner;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Statement;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class SchemaMigrationTest {
+
+    @TempDir
+    Path tempDir;
+
+    @Test
+    void evolutionMigrationPreservesExistingDataAndEnablesNewColumn() throws Exception {
+        Database database = new Database(tempDir.resolve("migration-evolution.db").toString());
+        MigrationRunner runner = new MigrationRunner(database);
+
+        Path initialDir = tempDir.resolve("initial-migrations");
+        Files.createDirectories(initialDir);
+        for (String name : List.of(
+                "001_create_films.sql",
+                "002_create_genres.sql",
+                "003_create_film_genres.sql",
+                "004_create_screenings.sql")) {
+            Files.copy(Path.of("migrations").resolve(name), initialDir.resolve(name));
+        }
+
+        List<String> firstRun = runner.migrate(initialDir);
+        assertEquals(4, firstRun.size());
+
+        try (Connection conn = database.getConnection();
+             Statement stmt = conn.createStatement()) {
+            stmt.executeUpdate("""
+                    INSERT INTO films (film_id, title, year, description, created_at)
+                    VALUES (1, 'The Invisible Fight', 2023, 'Heavy metal kung fu', '2025-09-15T10:30:00Z')
+                    """);
+            stmt.executeUpdate("INSERT INTO genres (genre_id, name) VALUES (1, 'Action')");
+            stmt.executeUpdate("INSERT INTO film_genres (film_id, genre_id) VALUES (1, 1)");
+            stmt.executeUpdate("""
+                    INSERT INTO screenings (screening_id, film_id, venue, screening_time)
+                    VALUES (1, 1, 'Main Hall', '2025-10-03T19:30:00Z')
+                    """);
+        }
+
+        List<String> evolutionRun = runner.migrate(Path.of("migrations"));
+        assertEquals(List.of("005_add_runtime_minutes_to_films.sql"), evolutionRun);
+        assertTrue(runner.migrate(Path.of("migrations")).isEmpty());
+
+        try (Connection conn = database.getConnection();
+             Statement stmt = conn.createStatement();
+             ResultSet rs = stmt.executeQuery("SELECT title, year, runtime_minutes FROM films WHERE film_id = 1")) {
+assertTrue(rs.next());
+assertEquals("The Invisible Fight", rs.getString("title"));
+assertEquals(2023, rs.getInt("year"));
+assertNull(rs.getObject("runtime_minutes"));
+}
+try (Connection conn = database.getConnection();
+PreparedStatement ps = conn.prepareStatement(
+"INSERT INTO films (title, year, description, created_at, runtime_minutes) VALUES (?, ?, ?, ?, ?)")) {
+ps.setString(1, "Stalker");
+ps.setInt(2, 1979);
+ps.setString(3, "Zone expedition");
+ps.setString(4, "2025-09-15T10:32:00Z");
+ps.setInt(5, 162);
+assertEquals(1, ps.executeUpdate());
+}
+try (Connection conn = database.getConnection();
+PreparedStatement ps = conn.prepareStatement(
+"INSERT INTO films (title, year, description, created_at, runtime_minutes) VALUES (?, ?, ?, ?, ?)")) {
+ps.setString(1, "Invalid Runtime Film");
+ps.setInt(2, 2025);
+ps.setString(3, "Should fail check");
+ps.setString(4, "2025-09-15T10:35:00Z");
+ps.setInt(5, -10);
+assertThrows(SQLException.class, ps::executeUpdate);
+}
+}
+}
+
+==> ./src/test/java/tech/kood/marquee/SqlInjectionTest.java <==
+package tech.kood.marquee;
+
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import com.sun.net.httpserver.HttpExchange;
+import com.sun.net.httpserver.HttpServer;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import tech.kood.marquee.http.FilmHandler;
+import tech.kood.marquee.http.GenreHandler;
+import tech.kood.marquee.http.RouterHandler;
+import tech.kood.marquee.http.ScreeningHandler;
+import tech.kood.marquee.infrastructure.Database;
+import tech.kood.marquee.repository.FilmRepository;
+import tech.kood.marquee.repository.GenreRepository;
+import tech.kood.marquee.repository.ScreeningRepository;
+import tech.kood.marquee.service.FilmService;
+import tech.kood.marquee.service.GenreService;
+import tech.kood.marquee.service.ScreeningService;
+
+import java.net.InetSocketAddress;
+import java.net.URI;
+import java.net.URLEncoder;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
+import java.sql.Connection;
+import java.sql.ResultSet;
+import java.sql.Statement;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+// Proves that hostile input is treated as plain data, never as SQL.
+// Each test sends an attack through the real API, then checks that the
+// API still answers normally and that no table was dropped.
+class SqlInjectionTest {
+
+    @TempDir
+    static Path tempDir;
+
+    private static HttpServer server;
+    private static HttpClient client;
+    private static String baseUrl;
+    private static Database database;
+
+    // The attack from the project brief
+    private static final String ATTACK = "'; DROP TABLE films;--";
+
+    @BeforeAll
+    static void startServer() throws Exception {
+        database = new Database(tempDir.resolve("injection-test.db").toString());
+        database.initialize(Path.of("sql/schema.sql"));
+
+        // Seed one film, one genre, one link and one screening,
+        // so we can tell if any table gets dropped or emptied
+        try (Connection connection = database.getConnection();
+             Statement statement = connection.createStatement()) {
+            statement.executeUpdate("""
+                    INSERT INTO films (film_id, title, year, description, created_at)
+                    VALUES (1, 'Dune', 2021, 'Seed film', '2025-01-01T10:00:00Z')
+                    """);
+            statement.executeUpdate("INSERT INTO genres (genre_id, name) VALUES (1, 'Drama')");
+            statement.executeUpdate("INSERT INTO film_genres (film_id, genre_id) VALUES (1, 1)");
+            statement.executeUpdate("""
+                    INSERT INTO screenings (screening_id, film_id, venue, screening_time)
+                    VALUES (1, 1, 'Main Hall', '2025-12-01T19:30:00Z')
+                    """);
+        }
+
+        // Same wiring as MarqueeApiIntegrationTest
+        FilmHandler filmHandler = new FilmHandler(
+                new FilmService(new FilmRepository(database)));
+        GenreHandler genreHandler = new GenreHandler(
+                new GenreService(new GenreRepository(database)));
+        ScreeningHandler screeningHandler = new ScreeningHandler(
+                new ScreeningService(new ScreeningRepository(database)));
+
+        RouterHandler.ResourceHandler filmResourceHandler =
+                new RouterHandler.ResourceHandler() {
+                    @Override
+                    public void handle(HttpExchange exchange, Long id) throws Exception {
+                        if (id == null) {
+                            filmHandler.handleCollection(exchange);
+                        } else {
+                            filmHandler.handleItem(exchange, id);
+                        }
+                    }
+
+                    @Override
+                    public void handleFilmGenres(HttpExchange exchange, long filmId)
+                            throws Exception {
+                        filmHandler.handleFilmGenres(exchange, filmId);
+                    }
+
+                    @Override
+                    public void handleFilmGenreItem(HttpExchange exchange,
+                                                    long filmId, long genreId)
+                            throws Exception {
+                        filmHandler.handleFilmGenreItem(exchange, filmId, genreId);
+                    }
+                };
+
+        RouterHandler router = new RouterHandler(
+                filmResourceHandler,
+                (exchange, id) -> {
+                    if (id == null) {
+                        genreHandler.handleCollection(exchange);
+                    } else {
+                        genreHandler.handleItem(exchange, id);
+                    }
+                },
+                (exchange, id) -> {
+                    if (id == null) {
+                        screeningHandler.handleCollection(exchange);
+                    } else {
+                        screeningHandler.handleItem(exchange, id);
+                    }
+                });
+
+        server = HttpServer.create(new InetSocketAddress(0), 0);
+        server.createContext("/", router);
+        server.start();
+
+        baseUrl = "http://localhost:" + server.getAddress().getPort();
+        client = HttpClient.newHttpClient();
+    }
+
+    @AfterAll
+    static void stopServer() {
+        if (server != null) {
+            server.stop(0);
+        }
+    }
+
+    // ATTACKS THROUGH SEARCH FILTERS
+
+    @Test
+    void titleFilterTreatsSqlAsData() throws Exception {
+        HttpResponse<String> response = get("/films?title=" + encode(ATTACK));
+
+        assertEquals(200, response.statusCode());
+        // No film has this text in its title, so nothing matches
+        assertEquals(0, total(response));
+        assertTablesStillExist();
+    }
+
+    @Test
+    void genreFilterTreatsSqlAsData() throws Exception {
+        HttpResponse<String> response = get("/films?genre=" + encode(ATTACK));
+
+        assertEquals(200, response.statusCode());
+        assertEquals(0, total(response));
+        assertTablesStillExist();
+    }
+
+    @Test
+    void screeningVenueFilterTreatsSqlAsData() throws Exception {
+        // Assumes the filter is called "venue". Check API.md if it is named differently.
+        HttpResponse<String> response = get("/screenings?venue=" + encode(ATTACK));
+
+        assertEquals(200, response.statusCode());
+        assertTablesStillExist();
+    }
+
+    @Test
+    void numericFilterWithSqlIsRejectedNotExecuted() throws Exception {
+        HttpResponse<String> response = get("/films?year=" + encode("2021; DROP TABLE films;--"));
+
+        // A bad year is the client's mistake (4xx), never a server crash (5xx)
+        assertTrue(response.statusCode() >= 400 && response.statusCode() < 500,
+                "expected a 4xx but got " + response.statusCode());
+        assertTablesStillExist();
+    }
+
+    // ATTACK THROUGH A REQUEST BODY
+
+    @Test
+    void sqlInTitleIsStoredAsPlainText() throws Exception {
+        String hostileTitle = "Little Bobby'); DROP TABLE genres;--";
+
+        JsonObject body = new JsonObject();
+        body.addProperty("title", hostileTitle);
+        body.addProperty("year", 2026);
+        body.addProperty("description", "Body injection test");
+
+        HttpResponse<String> response = post("/films", body.toString());
+
+        assertEquals(201, response.statusCode());
+        // The text is saved exactly as typed. It was data, not a command.
+        String savedTitle = JsonParser.parseString(response.body())
+                .getAsJsonObject().get("title").getAsString();
+        assertEquals(hostileTitle, savedTitle);
+        assertTablesStillExist();
+    }
+
+    // HELPERS
+
+    private static String encode(String value) {
+        // %20 instead of + for spaces, so it is a plain URL-encoded query value
+        return URLEncoder.encode(value, StandardCharsets.UTF_8).replace("+", "%20");
+    }
+
+    private static HttpResponse<String> get(String path) throws Exception {
+        HttpRequest request = HttpRequest.newBuilder()
+                .uri(URI.create(baseUrl + path))
+                .GET()
+                .build();
+        return client.send(request, HttpResponse.BodyHandlers.ofString());
+    }
+
+    private static HttpResponse<String> post(String path, String body) throws Exception {
+        HttpRequest request = HttpRequest.newBuilder()
+                .uri(URI.create(baseUrl + path))
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(body))
+                .build();
+        return client.send(request, HttpResponse.BodyHandlers.ofString());
+    }
+
+    private static int total(HttpResponse<String> response) {
+        return JsonParser.parseString(response.body())
+                .getAsJsonObject().get("total").getAsInt();
+    }
+
+    // If an attack had dropped or emptied a table, this fails.
+    // (Counting a dropped table throws an error.)
+    private static void assertTablesStillExist() throws Exception {
+        for (String table : List.of("films", "genres", "film_genres", "screenings")) {
+            assertTrue(countRows(table) >= 1, table + " lost its seeded data");
+        }
+    }
+
+    private static int countRows(String table) throws Exception {
+        // Only fixed table names from the list above are passed in.
+        try (Connection connection = database.getConnection();
+             Statement statement = connection.createStatement();
+             ResultSet result = statement.executeQuery("SELECT COUNT(*) FROM " + table)) {
+            result.next();
+            return result.getInt(1);
+        }
+    }
+}
+==> ./src/test/java/tech/kood/marquee/TransactionRollbackTest.java <==
+package tech.kood.marquee;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import tech.kood.marquee.infrastructure.Database;
+import tech.kood.marquee.repository.FilmRepository;
+import tech.kood.marquee.repository.GenreRepository;
+import java.util.List;
+import java.nio.file.Path;
+import java.sql.Connection;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Statement;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
+// Proves that multi-table writes are all-or-nothing:
+// when the last step fails, the earlier steps are undone.
+class TransactionRollbackTest {
+
+    @TempDir
+    Path tempDir;
+
+    private Database database;
+
+    @BeforeEach
+    void setUp() throws Exception {
+        database = new Database(tempDir.resolve("rollback-test.db").toString());
+        database.initialize(Path.of("sql/schema.sql"));
+
+        // One film with one genre link and one screening
+        try (Connection connection = database.getConnection();
+             Statement statement = connection.createStatement()) {
+            statement.executeUpdate("""
+                    INSERT INTO films (film_id, title, year, description, created_at)
+                    VALUES (1, 'Test Film', 2025, 'Test description', '2025-01-01T10:00:00Z')
+                    """);
+            statement.executeUpdate("INSERT INTO genres (genre_id, name) VALUES (1, 'Drama')");
+            statement.executeUpdate("INSERT INTO film_genres (film_id, genre_id) VALUES (1, 1)");
+            statement.executeUpdate("""
+                    INSERT INTO screenings (screening_id, film_id, venue, screening_time)
+                    VALUES (1, 1, 'Main Hall', '2025-12-01T19:30:00Z')
+                    """);
+        }
+    }
+
+    @Test
+    void failedFilmDeleteLeavesNoPartialState() throws Exception {
+        // The booby trap: deleting from films always fails (the LAST step of the delete)
+        runSql("""
+                CREATE TRIGGER fail_film_delete BEFORE DELETE ON films
+                BEGIN SELECT RAISE(ABORT, 'forced failure'); END
+                """);
+
+        FilmRepository films = new FilmRepository(database);
+        assertThrows(SQLException.class, () -> films.deleteById(1));
+
+        // The genre link and screening were removed in earlier steps.
+        // They must be back, because the transaction rolled everything back.
+        assertEquals(1, countRows("films"));
+        assertEquals(1, countRows("film_genres"));
+        assertEquals(1, countRows("screenings"));
+    }
+
+    @Test
+    void failedGenreDeleteLeavesNoPartialState() throws Exception {
+        // The booby trap: deleting from genres always fails (the LAST step)
+        runSql("""
+                CREATE TRIGGER fail_genre_delete BEFORE DELETE ON genres
+                BEGIN SELECT RAISE(ABORT, 'forced failure'); END
+                """);
+
+        GenreRepository genres = new GenreRepository(database);
+        assertThrows(SQLException.class, () -> genres.deleteById(1));
+
+        // The film link was removed in step 1. It must be back.
+        assertEquals(1, countRows("genres"));
+        assertEquals(1, countRows("film_genres"));
+    }
+
+    @Test
+    void failedCreateWithGenresLeavesNoFilmBehind() throws Exception {
+        FilmRepository films = new FilmRepository(database);
+
+        // Genre 1 exists, but genre 999 does not, so the second link fails
+        assertThrows(SQLException.class, () ->
+                films.createWithGenres("Doomed Film", 2026, null,
+                        "2026-01-01T10:00:00Z", List.of(1L, 999L)));
+
+        // Only the film from setUp may exist. The doomed film was rolled back.
+        assertEquals(1, countRows("films"));
+        // And the one link from setUp is the only one, so the first new link was undone too
+        assertEquals(1, countRows("film_genres"));
+    }
+
+    @Test
+    void createWithGenresSavesFilmAndLinks() throws Exception {
+        FilmRepository films = new FilmRepository(database);
+
+        films.createWithGenres("Good Film", 2026, null,
+                "2026-01-01T10:00:00Z", List.of(1L));
+
+        assertEquals(2, countRows("films"));
+        assertEquals(2, countRows("film_genres"));
+    }
+    private void runSql(String sql) throws Exception {
+        try (Connection connection = database.getConnection();
+             Statement statement = connection.createStatement()) {
+            statement.executeUpdate(sql);
+        }
+    }
+
+    private int countRows(String table) throws Exception {
+        // Only fixed table names used by these tests are passed in.
+        try (Connection connection = database.getConnection();
+             Statement statement = connection.createStatement();
+             ResultSet result = statement.executeQuery("SELECT COUNT(*) FROM " + table)) {
+            result.next();
+            return result.getInt(1);
+        }
+    }
+}

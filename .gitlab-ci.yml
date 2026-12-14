@@ -1,15 +1,24 @@
-# Runs the Maven test suite on every push.
 image: maven:3.9-eclipse-temurin-25
 
 variables:
-  # Keep downloaded libraries inside the project so GitLab can cache them
-  MAVEN_OPTS: "-Dmaven.repo.local=$CI_PROJECT_DIR/.m2/repository"
+  MAVEN_OPTS: "-Dmaven.repo.local=.m2/repository"
 
 cache:
   paths:
     - .m2/repository
 
-test:
-  stage: test
+stages:
+  - verify
+
+lint_test_and_coverage:
+  stage: verify
   script:
-    - mvn --batch-mode --no-transfer-progress clean test
+    - mvn --batch-mode --no-transfer-progress checkstyle:check test jacoco:report
+    - awk -F"," 'NR>1 { instructions += $4 + $5; covered += $5 } END { if (instructions > 0) printf "Total Instruction Coverage: %.2f%%\n", 100*covered/instructions }' target/site/jacoco/jacoco.csv
+  coverage: '/Total Instruction Coverage: ([0-9.]+)%/'
+  artifacts:
+    when: always
+    paths:
+      - target/site/jacoco/
+      - target/checkstyle-result.xml
+    expire_in: 1 week

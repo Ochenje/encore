@@ -43,7 +43,9 @@ public final class GenreHandler {
 
     private static String getString(JsonObject obj, String key) {
         JsonElement el = obj.get(key);
-        if (el == null || el.isJsonNull()) return null;
+        if (el == null || el.isJsonNull()) {
+            return null;
+        }
         if (!el.isJsonPrimitive() || !el.getAsJsonPrimitive().isString()) {
             throw ApiException.badRequest("Validation failed", List.of(key + " must be a string"));
         }

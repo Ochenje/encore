@@ -19,6 +19,8 @@ public final class TemplateRenderer {
         cfg = new Configuration(Configuration.VERSION_2_3_33);
         cfg.setClassLoaderForTemplateLoading(getClass().getClassLoader(), "templates");
         cfg.setDefaultEncoding("UTF-8");
+        cfg.setOutputEncoding("UTF-8");
+        cfg.setURLEscapingCharset("UTF-8");
         cfg.setTemplateExceptionHandler(TemplateExceptionHandler.RETHROW_HANDLER);
         cfg.setLogTemplateExceptions(false);
     }
